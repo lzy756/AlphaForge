@@ -1,0 +1,83 @@
+# ============================================================
+# AlphaForge Global Configuration
+# Industrial-Grade China Commodity Futures AI Factor Factory & CTA
+# ============================================================
+
+project:
+  name: AlphaForge
+  market: CN_COMMODITY_FUTURES
+  timezone: Asia/Shanghai
+
+# 严格三段式样本切分（严防过拟合与数据窥探）
+splits:
+  train:
+    start: "2015-01-01"
+    end: "2021-12-31"
+    purpose: "AI 因子挖掘工厂自由探索、生成与迭代"
+  validation:
+    start: "2022-01-01"
+    end: "2023-12-31"
+    purpose: "多因子正交筛选、加权与组合风控校准"
+  oos_vault:
+    start: "2024-01-01"
+    end: "2026-12-31"
+    purpose: "封存样本外盲测集：全系统定型后仅允许最终验收"
+
+# 数据层与双轨复权规范
+data:
+  primary_frequency: "1d"            # 主决策频段：日频（规避平今高费率，信噪比最高）
+  auxiliary_frequencies: ["60m"]     # 辅助微结构频段（计算日内效率、夜盘跳空等特征）
+  roll_rule: "open_interest_and_volume"  # 持仓量与成交量双确认主力切换
+  roll_confirm_days: 2               # 连续 2 日确认切换，避免主力反复横跳
+  min_days_to_delivery_month: 30     # 个人户铁律：距交割月不足 30 自然日强制移仓/禁开新仓
+  signal_adjustment: "back_adjusted_diff"  # 信号轨：向后价差平移复权（消除换月跳空）
+  return_series: "real_contract_roll_cost" # 收益轨：真实主力合约收益 + 换月滑点
+
+# 工业级期货因子考官准入门槛（硬门禁）
+evaluator:
+  min_annualized_sharpe_train: 0.80  # 单因子训练集最低年化夏普
+  min_calmar_train: 0.50             # 单因子最低卡玛比率
+  min_profitable_symbol_ratio: 0.60  # 品种普适性：至少 60% 活跃品种收益为正
+  min_profitable_sectors: 4          # 板块普适性：至少 4 个独立板块为正
+  max_abs_corr_with_vault: 0.50      # 增量正交性：与名人堂已有因子最大相关系数 < 0.5
+  max_vif: 5.0                       # 多重共线性：方差膨胀因子 VIF < 5
+  param_plateau_drop_limit: 0.30     # 参数高原：参数微调 ±20% 后夏普衰减不得超过 30%
+  max_daily_turnover: 0.35           # 换手约束：抑制“给交易所打工”的高换手噪音因子
+  max_formula_depth: 4               # 复杂度约束：防止 AI 拼凑无逻辑的过拟合长公式
+
+# 10 万资金专属组合构建与风控红线
+portfolio:
+  initial_capital_cny: 100000.0
+  # 研究池用全市场 ~45-50 个活跃品种，实盘执行池按单手名义价值动态过滤
+  max_contract_notional_cny: 65000.0 # 单手名义价值上限（自动过滤原油/铜/金/股指等大合约）
+  min_daily_turnover_cny: 500000000  # 最低日均成交额 5 亿元（严防冷门流动性陷阱）
+  target_annual_vol: 0.15            # 组合目标年化波动率 15%
+  per_symbol_risk_budget: 0.015      # 单品种日均 ATR 风险预算 1.5%（约 1500 元）
+  max_active_positions: 8            # 10w 资金建议同时持有 4-8 个跨板块仓位
+  max_sector_risk_share: 0.35        # 单一大板块总风险暴露上限 35%（杜绝假分散）
+  max_notional_leverage: 3.0         # 总名义杠杆硬顶 3.0x（总名义价值 <= 30 万）
+  max_margin_utilization: 0.35       # 保证金占用率上限 35%（留足 65% 抗极端行情缓冲）
+  holiday_risk_reduction:
+    enabled: true
+    days_before_long_holiday: 2      # 春节/国庆等长假前 2 个交易日自动降仓
+    target_scale: 0.30               # 降仓至目标仓位的 30%（或 0.0 空仓过节）
+
+# 事件驱动回测摩擦模型（保守估计，宁严勿宽）
+backtest:
+  slippage_ticks_per_side: 1.5       # 每边保守按 1.5 Tick 滑点计提
+  commission_multiplier: 1.2         # 在交易所标准费率上浮 20% 模拟期货公司加收
+  enforce_limit_move_block: true     # 涨停不可买、跌停不可卖，顺延至次一可成交 Bar
+  enforce_close_today_penalty: true  # 严格区分平今/平昨高额手续费
+  margin_call_threshold: 0.85        # 保证金占用超 85% 触发强平风险告警
+
+# AI 因子挖掘工厂配置（仅离线研究，不介入实盘下单）
+factory:
+  max_iterations_per_run: 20
+  candidates_per_iteration: 5
+  require_economic_rationale: true   # 强制要求输出清晰的商品经济学/交易行为学逻辑
+  allowed_families:
+    - "trend_momentum"               # 时序趋势与动量
+    - "term_structure_carry"         # 期限结构与展期收益（期货核心矿脉）
+    - "cross_sectional_rank"         # 跨品种强弱截面
+    - "volume_oi_microstructure"     # 量仓共振与换手拥挤度
+    - "fundamental_inventory_basis"  # 仓单库存、基差与前 20 席位持仓
