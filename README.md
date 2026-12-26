@@ -107,3 +107,17 @@ pytest -v
 ```
 
 > 详细开发计划请阅读 [ROADMAP.md](ROADMAP.md)，五层系统设计请阅读 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，期货量化流派与避坑指南请阅读 [docs/CTA_GLOSSARY.md](docs/CTA_GLOSSARY.md)。
+
+### Phase 2 离线基准
+
+```powershell
+# 合成样例，生成 reports/phase2_demo.html 和同名 JSON
+.\.venv\Scripts\python.exe scripts\run_phase2.py --demo
+
+# 本地历史数据，生成 reports/phase2_baseline.html 和同名 JSON
+.\.venv\Scripts\python.exe scripts\run_phase2.py
+```
+
+正式运行需要 Phase 1 双轨、期限结构、仓单和交易成本表。输入字段、样本边界及验收口径详见 [Phase 2 设计说明](docs/PHASE2_DESIGN.md)。样例不可用于业绩验收。
+
+本地研究库的来源、补采范围、离线复现步骤与限制见 [Phase 1 数据交接](docs/PHASE1_DATA_HANDOFF.md)。当前全池研究场景已覆盖全部需计费品种日，其中 4,293 行使用 2015 年保守高位压力估算（经 `--without-dce-2015` 对照验证后已签字放行）。**Phase 2 已完成工程验收与人工 6 因子基准冻结**，已就绪进入 **Phase 3（AI 因子挖掘工厂）**。运行 `scripts/audit_research_lake.py` 会在 `reports/research_fee_requests.csv` 按交易日列出待原件替换的开平合约；使用 `--without-dce-2015` 或 `--inventory-sensitivity` 可分别复现成本和库存敏感性对照。
