@@ -7,6 +7,25 @@ the concrete loader implementations only when real network access is used.
 from __future__ import annotations
 
 from .alt_loader import AltDataLoader, compute_term_structure_from_chain
+from .macro_context import (
+    DEFAULT_QUARTERLY_MACRO_PATH,
+    ENDOGENOUS_MARKET_COLUMNS,
+    ENDOGENOUS_SECTOR_COLUMNS,
+    QUARTERLY_TEXT_FIELDS,
+    Phase3Context,
+    build_endogenous_macro,
+    load_phase3_context,
+    load_quarterly_macro,
+    retrieve_macro_for_windows,
+    validate_quarterly_macro,
+)
+from .macro_loader import (
+    MACRO_ANCHORS_PK,
+    MACRO_ANCHORS_SCHEMA,
+    MacroAnchorLoader,
+    align_macro_anchors,
+    fetch_sina_dxy_daily,
+)
 from .quality import (
     evaluate_data_quality,
     generate_quality_report,
@@ -127,4 +146,21 @@ __all__ = [
     "evaluate_data_quality",
     "render_quality_markdown",
     "generate_quality_report",
+    # macro_loader
+    "MACRO_ANCHORS_SCHEMA",
+    "MACRO_ANCHORS_PK",
+    "fetch_sina_dxy_daily",
+    "align_macro_anchors",
+    "MacroAnchorLoader",
+    # macro_context
+    "DEFAULT_QUARTERLY_MACRO_PATH",
+    "ENDOGENOUS_MARKET_COLUMNS",
+    "ENDOGENOUS_SECTOR_COLUMNS",
+    "QUARTERLY_TEXT_FIELDS",
+    "Phase3Context",
+    "validate_quarterly_macro",
+    "load_quarterly_macro",
+    "retrieve_macro_for_windows",
+    "build_endogenous_macro",
+    "load_phase3_context",
 ]
