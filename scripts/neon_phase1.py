@@ -847,6 +847,8 @@ def parse_shfe_or_ine_receipts(
     allowed_syms: set[str],
     cn_map: dict[str, str],
     source_name: str,
+    *,
+    through: pd.Timestamp = MAX_RESEARCH_DATE,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     rows: list[dict[str, Any]] = []
     quarantine: list[dict[str, Any]] = []
@@ -858,7 +860,7 @@ def parse_shfe_or_ine_receipts(
         if not re.fullmatch(r"\d{8}", d):
             continue
         td = pd.Timestamp(d)
-        if td < MIN_RESEARCH_DATE or td > MAX_RESEARCH_DATE:
+        if td < MIN_RESEARCH_DATE or td > through:
             continue
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
@@ -956,6 +958,8 @@ def parse_gfex_receipts(
     cache_dir: Path,
     universe: dict[str, Any],
     allowed_syms: set[str],
+    *,
+    through: pd.Timestamp = MAX_RESEARCH_DATE,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     rows: list[dict[str, Any]] = []
     quarantine: list[dict[str, Any]] = []
@@ -967,7 +971,7 @@ def parse_gfex_receipts(
         if not re.fullmatch(r"\d{8}", d):
             continue
         td = pd.Timestamp(d)
-        if td < MIN_RESEARCH_DATE or td > MAX_RESEARCH_DATE:
+        if td < MIN_RESEARCH_DATE or td > through:
             continue
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
@@ -1007,6 +1011,8 @@ def parse_czce_receipts(
     cache_dir: Path,
     universe: dict[str, Any],
     allowed_syms: set[str],
+    *,
+    through: pd.Timestamp = MAX_RESEARCH_DATE,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     rows: list[dict[str, Any]] = []
     quarantine: list[dict[str, Any]] = []
@@ -1021,7 +1027,7 @@ def parse_czce_receipts(
         if not re.fullmatch(r"\d{8}", d):
             continue
         td = pd.Timestamp(d)
-        if td < MIN_RESEARCH_DATE or td > MAX_RESEARCH_DATE:
+        if td < MIN_RESEARCH_DATE or td > through:
             continue
         txt_dates.add(d)
         raw_bytes = path.read_bytes()
@@ -1094,7 +1100,7 @@ def parse_czce_receipts(
         if d in txt_dates or not re.fullmatch(r"\d{8}", d):
             continue
         td = pd.Timestamp(d)
-        if td < MIN_RESEARCH_DATE or td > MAX_RESEARCH_DATE:
+        if td < MIN_RESEARCH_DATE or td > through:
             continue
         try:
             df = pd.read_excel(io.BytesIO(path.read_bytes()), engine="xlrd")

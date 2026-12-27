@@ -37,13 +37,14 @@ NAMES.update(
 FIELDS = ["OPENPRICE", "HIGHESTPRICE", "LOWESTPRICE", "CLOSEPRICE", "VOLUME", "OPENINTEREST"]
 
 
-def quote_rows():
+def quote_rows(symbols=None):
+    allowed = SPECS if symbols is None else symbols
     for path in sorted(CACHE.glob("kx*.dat.gz")):
         date = path.name[2:10]
         data = json.loads(gzip.decompress(path.read_bytes()))
         for row in data["o_curinstrument"]:
             code = row["PRODUCTID"].strip()
-            if not code.endswith("_f") or code[:-2] not in SPECS:
+            if not code.endswith("_f") or code[:-2] not in allowed:
                 continue
             month = str(row["DELIVERYMONTH"]).strip()
             if len(month) == 4 and month.isdigit():
@@ -62,7 +63,7 @@ def quote_rows():
             if len(cols) < 11:
                 continue
             match = re.fullmatch(rb"([A-Z]+)(\d)(\d\d)", cols[0].strip())
-            if not match or match[1].decode() not in SPECS:
+            if not match or match[1].decode() not in allowed:
                 continue
             symbol = match[1].decode()
             year = int(date[:4])
@@ -78,9 +79,10 @@ def quote_rows():
             )
 
 
-def daily():
+def daily(*, symbols=None, output=None):
+    output = CACHE / "daily" if output is None else output
     df = pd.DataFrame(
-        quote_rows(),
+        quote_rows(symbols),
         columns=[
             "trade_date",
             "symbol",
@@ -128,7 +130,7 @@ def daily():
         if data.duplicated(["trade_date", "contract_key"]).any():
             raise ValueError(code)
         print(code, len(data), data.trade_date.min().date(), data.trade_date.max().date())
-        write_parquet_atomic(data, CACHE / "daily" / f"{code}.parquet", RAW_DAILY_SCHEMA)
+        write_parquet_atomic(data, output / f"{code}.parquet", RAW_DAILY_SCHEMA)
 
 
 def stocks():

@@ -1,0 +1,6 @@
+interface:
+  display_name: "AlphaForge 期货现货与基差补采"
+  short_description: "按品种定位基差断档，核验国内期货现货报价并安全合并增量数据"
+  default_prompt: "请用 $alphaforge-spot-continuity 检查项目主力基差的交易日缺口，说明哪些现货来源可用于补采。"
+policy:
+  allow_implicit_invocation: true

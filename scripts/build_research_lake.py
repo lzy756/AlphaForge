@@ -29,7 +29,7 @@ from alphaforge.data.alt_loader import compute_term_structure_from_chain
 COSTS = RAW / "neon_costs"
 GFEX = RAW / "neon_gfex"
 VENDOR = RAW / "tq_research"
-SPECS = load_universe()
+SPECS = {s: spec for s, spec in load_universe().items() if spec.baseline_pool}
 KEY = ["trade_date", "contract_key"]
 DATES = ["2015-01-01", "2023-12-31"]
 STAGE = RAW / "research_build"

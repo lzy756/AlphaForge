@@ -528,9 +528,20 @@ def test_real_quarterly_macro_archive_schema_and_time_lock() -> None:
     assert validated is payload
 
     expected_quarters = [
-        f"{year}-Q{quarter}" for year in range(2015, 2024) for quarter in range(1, 5)
+        f"{year}-Q{quarter}" for year in range(2015, 2027) for quarter in range(1, 5)
+        if (year, quarter) <= (2026, 3)
     ]
-    assert len(payload["quarters"]) == 36
+    assert len(payload["quarters"]) == 47
+    assert load_quarterly_macro("2023-12-31") == payload["quarters"][:36]
+    assert load_quarterly_macro("2026-12-27") == payload["quarters"]
+    partial = json.loads(
+        DEFAULT_QUARTERLY_MACRO_PATH.with_name("current_quarter.json").read_text(encoding="utf-8")
+    )
+    assert partial["status"] == "partial" and partial["quarter"] == "2026-Q4"
+    assert partial["as_of_date"] < partial["end_date"]
+    for record in [*payload["quarters"][36:], partial]:
+        assert len(record["sources"]) >= 3
+        assert all(url.startswith("https://") for url in record["sources"])
     assert [rec["quarter"] for rec in payload["quarters"]] == expected_quarters
     assert all(
         160 <= sum(len(rec[field]) for field in QUARTERLY_TEXT_FIELDS) <= 280
@@ -996,8 +1007,11 @@ def _tamper_core_future_rows(
     root: Path,
     cutoff: pd.Timestamp,
     next_trade: pd.Timestamp,
+    *,
+    injected_date: pd.Timestamp | None = None,
 ) -> None:
-    injected_date = pd.Timestamp("2023-01-04")
+    if injected_date is None:
+        injected_date = pd.Timestamp("2023-01-04")
     for relative_path in _CORE_PATHS:
         path = root / f"{relative_path}.parquet"
         frame = pd.read_parquet(path)
@@ -1033,9 +1047,12 @@ def _tamper_alt_future_and_late_rows(
     root: Path,
     cutoff: pd.Timestamp,
     next_trade: pd.Timestamp,
+    *,
+    injected_date: pd.Timestamp | None = None,
 ) -> None:
     close_time = pd.Timedelta(hours=18)
-    injected_date = pd.Timestamp("2023-01-04")
+    if injected_date is None:
+        injected_date = pd.Timestamp("2023-01-04")
 
     spot_path = root / "alt" / "spot_basis.parquet"
     spot = pd.read_parquet(spot_path)
@@ -1193,7 +1210,7 @@ def test_invalid_scalar_date_inputs(tmp_path, as_of) -> None:
         load_phase3_context(tmp_path, as_of_date=as_of)
 
 
-@pytest.mark.parametrize("clock", ["12:00", "15:14:59", "15:15", "18:00"])
+@pytest.mark.parametrize("clock", ["00:00", "12:00", "15:14:59", "15:15", "18:00"])
 @pytest.mark.parametrize("validation_boundary", [False, True])
 def test_intraday_context_release_boundaries(
     tmp_path, demo_frames, monkeypatch, clock: str, validation_boundary: bool
@@ -1216,7 +1233,7 @@ def test_intraday_context_release_boundaries(
         _macro_row(prev, prev, prev - pd.Timedelta(days=1), 0.0, dxy_value=104.0),
     ]).to_parquet(tmp_path / "alt" / "macro_anchors.parquet", index=False)
 
-    core_end = prev if clock in ("12:00", "15:14:59") else day
+    core_end = prev if clock in ("00:00", "12:00", "15:14:59") else day
     if core_end == prev:
         # An unfinished return row must not reach prepare's cross-rail validation.
         returns_path = tmp_path / "real_returns.parquet"
@@ -1339,3 +1356,382 @@ def test_single_day_resync_recomputes_current_and_next_returns(anchor_sync) -> N
     pd.testing.assert_frame_equal(
         revised, pd.read_parquet(loader.macro_anchors_path), check_exact=True
     )
+
+
+# =============================================================================
+# 6. Phase 3 rolling time lock: explicit post-2023 cutoffs and release ceilings
+# =============================================================================
+
+
+def _extend_frames_post_2023(
+    frames,
+    *,
+    start: str = "2024-01-02",
+    periods: int = 8,
+):
+    """Append valid flat-price trading days after the Phase 2 window."""
+    new_dates = pd.bdate_range(start, periods=periods)
+    extended = []
+    for frame in frames:
+        copies = []
+        for date in new_dates:
+            tail = (
+                frame.sort_values(["symbol", "trade_date"])
+                .groupby("symbol", sort=False)
+                .tail(1)
+                .copy()
+            )
+            tail["trade_date"] = date
+            if "is_roll_day" in tail.columns:
+                tail["is_roll_day"] = False
+                tail["roll_diff"] = 0.0
+            if "status" in tail.columns:
+                tail["status"] = "ok"
+            if "close_raw" in tail.columns:
+                previous_close = tail["close_raw"].to_numpy(dtype=float)
+                tail["open_raw"] = previous_close
+                tail["high_raw"] = previous_close
+                tail["low_raw"] = previous_close
+            if "gross_ret" in tail.columns:
+                tail["gross_ret"] = 0.0
+                tail["return_status"] = "ok"
+            if "roll_yield" in tail.columns:
+                tail["roll_yield"] = 0.0
+            if "available_at" in tail.columns:
+                tail["available_at"] = date + pd.Timedelta(hours=18)
+            if "pre_holiday" in tail.columns:
+                tail["pre_holiday"] = False
+            copies.append(tail)
+        extended.append(pd.concat([frame, *copies], ignore_index=True))
+    return tuple(extended)
+
+
+def _quarterly_macro_with_2024_q1(destination: Path) -> Path:
+    payload = json.loads(DEFAULT_QUARTERLY_MACRO_PATH.read_text(encoding="utf-8"))
+    payload["quarters"] = [q for q in payload["quarters"] if q["quarter"] < "2024-Q1"]
+    payload["quarters"].append(
+        {
+            "quarter": "2024-Q1",
+            "start_date": "2024-01-01",
+            "end_date": "2024-03-31",
+            "available_at": "2024-03-31",
+            "monetary_credit": "2024Q1 monetary",
+            "real_estate_infra": "2024Q1 real estate",
+            "global_usd_rates": "2024Q1 global",
+            "commodity_supply_shocks": "2024Q1 supply",
+            "market_regime": "2024Q1 regime",
+        }
+    )
+    target = destination / "quarterly_macro_2024q1.json"
+    target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return target
+
+
+def test_explicit_post_2023_context_is_not_clamped_and_default_stays_legacy(
+    tmp_path,
+    demo_frames,
+) -> None:
+    root = tmp_path / "processed"
+    root.mkdir()
+    extended = _extend_frames_post_2023(demo_frames)
+    _write_phase3_root(root, extended)
+    trade_dates = pd.DatetimeIndex(sorted(extended[0]["trade_date"].unique()))
+    cutoff = pd.Timestamp("2024-01-05")
+    next_trade = pd.Timestamp("2024-01-08")
+    _write_context_alt_tables(root, trade_dates, cutoff)
+    macro_path = _quarterly_macro_with_2024_q1(tmp_path)
+
+    legacy = load_phase3_context(root, macro_context_path=macro_path)
+    assert legacy.as_of_date == pd.Timestamp("2023-12-31")
+    assert legacy.market.close.index.max() < pd.Timestamp("2024-01-01")
+    assert legacy.market.close.index.max() == pd.Timestamp("2022-12-30")
+    assert legacy.quarterly_macro[-1]["quarter"] == "2023-Q4"
+
+    context = load_phase3_context(
+        root,
+        as_of_date="2024-01-05",
+        macro_context_path=macro_path,
+    )
+    assert context.as_of_date == cutoff
+    assert context.market.close.index.max() == cutoff
+    assert pd.Timestamp("2024-01-02") in context.market.close.index
+    assert next_trade not in context.market.close.index
+    assert context.endogenous_market.index.max() == cutoff
+    for panel in context.endogenous_sector.values():
+        assert panel.index.max() == cutoff
+    assert context.endogenous_sector["sector_avg_carry"].loc[cutoff].notna().any()
+
+    assert context.spot_basis_rate.loc[pd.Timestamp("2024-01-04"), "m"] == pytest.approx(0.02)
+    assert context.spot_basis_rate.loc[cutoff, "rb"] == pytest.approx(0.03)
+    assert np.isnan(context.spot_basis_rate.loc[cutoff, "hc"])
+    assert context.macro_anchors.loc[pd.Timestamp("2024-01-04"), "dxy_lag1"] == pytest.approx(
+        101.0
+    )
+    assert context.macro_anchors.loc[cutoff].isna().all()
+    assert context.quarterly_macro[-1]["quarter"] == "2023-Q4"
+    assert all(
+        pd.Timestamp(rec["available_at"]) <= cutoff for rec in context.quarterly_macro
+    )
+    assert not (context.macro_anchors["dxy_lag1"] == 777.0).any()
+
+    # Timezone-aware cutoffs are converted to the actual Shanghai wall clock.
+    shanghai = load_phase3_context(
+        root,
+        as_of_date="2024-01-05T07:15:00+00:00",
+        macro_context_path=macro_path,
+    )
+    assert shanghai.as_of_date == pd.Timestamp("2024-01-05 15:15:00")
+    assert shanghai.market.close.index.max() == cutoff
+    assert np.isnan(shanghai.spot_basis_rate.loc[cutoff, "rb"])
+    assert shanghai.macro_anchors.loc[cutoff].isna().all()
+
+    # A later explicit cutoff unlocks the 2024 quarter and later data only at
+    # its 18:00 release boundary.
+    early = load_phase3_context(
+        root,
+        as_of_date="2024-03-31 15:15",
+        macro_context_path=macro_path,
+    )
+    assert early.as_of_date == pd.Timestamp("2024-03-31 15:15")
+    assert early.market.close.index.max() == pd.Timestamp("2024-01-11")
+    assert early.quarterly_macro[-1]["quarter"] == "2023-Q4"
+
+    released = load_phase3_context(
+        root,
+        as_of_date="2024-03-31 18:00",
+        macro_context_path=macro_path,
+    )
+    assert released.quarterly_macro[-1]["quarter"] == "2024-Q1"
+
+
+def test_post_2023_future_tampering_is_bitwise_invariant(
+    tmp_path,
+    demo_frames,
+) -> None:
+    root = tmp_path / "processed"
+    root.mkdir()
+    extended = _extend_frames_post_2023(demo_frames)
+    _write_phase3_root(root, extended)
+    trade_dates = pd.DatetimeIndex(sorted(extended[0]["trade_date"].unique()))
+    cutoff = pd.Timestamp("2024-01-05")
+    pos = int(trade_dates.get_loc(cutoff))
+    next_trade = trade_dates[pos + 1]
+    _write_context_alt_tables(root, trade_dates, cutoff)
+    macro_path = _quarterly_macro_with_2024_q1(tmp_path)
+
+    baseline = load_phase3_context(
+        root,
+        as_of_date=cutoff,
+        macro_context_path=macro_path,
+    )
+
+    _tamper_core_future_rows(
+        root,
+        cutoff,
+        next_trade,
+        injected_date=pd.Timestamp("2024-01-12"),
+    )
+    _tamper_alt_future_and_late_rows(
+        root,
+        cutoff,
+        next_trade,
+        injected_date=pd.Timestamp("2024-01-12"),
+    )
+    tampered_signal = pd.read_parquet(root / "signal_bars.parquet")
+    assert not tampered_signal.loc[
+        tampered_signal["trade_date"] == pd.Timestamp("2024-01-12")
+    ].empty
+    assert tampered_signal.loc[
+        tampered_signal["trade_date"] > cutoff, "close_raw"
+    ].max() > 10000.0
+
+    payload = json.loads(macro_path.read_text(encoding="utf-8"))
+    changed_quarters = 0
+    for record in payload["quarters"]:
+        if pd.Timestamp(record["available_at"]) > cutoff:
+            changed_quarters += 1
+            for field in QUARTERLY_TEXT_FIELDS:
+                record[field] = "TAMPERED FUTURE: " + record[field]
+    assert changed_quarters == 1
+    macro_path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+    rerun = load_phase3_context(
+        root,
+        as_of_date=cutoff,
+        macro_context_path=macro_path,
+    )
+    _assert_phase3_context_equal(baseline, rerun)
+    assert all("TAMPERED" not in str(rec) for rec in rerun.quarterly_macro)
+
+
+def test_carry_warehouse_and_derived_release_boundaries(tmp_path, demo_frames) -> None:
+    root = tmp_path / "processed"
+    root.mkdir()
+    frames = [frame.copy() for frame in demo_frames]
+    day = pd.Timestamp("2022-06-30")
+    prev = pd.Timestamp("2022-06-29")
+    release_1530 = day + pd.Timedelta(hours=15, minutes=30)
+    release_1800 = day + pd.Timedelta(hours=18)
+
+    term = frames[2]
+    receipts = frames[3]
+    term.loc[term["trade_date"].eq(day), "available_at"] = release_1530
+    receipts.loc[receipts["trade_date"].eq(day), "available_at"] = release_1800
+    receipts.loc[
+        receipts["trade_date"].eq(day) & receipts["symbol"].eq("rb"),
+        "available_at",
+    ] = release_1800 + pd.Timedelta(seconds=1)
+    _write_phase3_root(root, frames)
+
+    trade_dates = pd.DatetimeIndex(sorted(frames[0]["trade_date"].unique()))
+    pos = int(trade_dates.get_loc(day))
+    prev2 = trade_dates[pos - 2]
+    _spot_basis_frame(
+        [
+            {
+                "trade_date": prev,
+                "symbol": "rb",
+                "dom_basis_rate": 0.01,
+                "available_at": prev + pd.Timedelta(hours=18),
+            },
+            {
+                "trade_date": day,
+                "symbol": "rb",
+                "dom_basis_rate": 0.03,
+                "available_at": release_1530,
+            },
+            {
+                "trade_date": day,
+                "symbol": "hc",
+                "dom_basis_rate": 99.0,
+                "available_at": release_1800,
+            },
+        ]
+    ).to_parquet(root / "alt" / "spot_basis.parquet", index=False)
+    _macro_anchors_frame(
+        [
+            _macro_row(
+                prev,
+                prev + pd.Timedelta(hours=18),
+                prev2,
+                0.0,
+                dxy_value=101.0,
+            ),
+            _macro_row(
+                day,
+                release_1800,
+                prev,
+                0.0,
+                dxy_value=105.0,
+            ),
+        ]
+    ).to_parquet(root / "alt" / "macro_anchors.parquet", index=False)
+
+    cases = {
+        "15:14:59": (False, False, False, False, False, False),
+        "15:15": (True, False, False, False, False, False),
+        "15:29:59": (True, False, False, False, False, False),
+        "15:30": (True, True, False, False, True, False),
+        "17:59:59": (True, True, False, False, True, False),
+        "18:00": (True, True, True, True, True, True),
+        "19:00": (True, True, True, True, True, True),
+    }
+    for clock, (
+        core_day,
+        spot_rb_released,
+        spot_hc_released,
+        macro_released,
+        carry_released,
+        inv_released,
+    ) in cases.items():
+        context = load_phase3_context(root, as_of_date=f"2022-06-30 {clock}")
+        assert context.as_of_date == pd.Timestamp(f"2022-06-30 {clock}"), clock
+        if not core_day:
+            assert day not in context.market.close.index, clock
+            assert day not in context.spot_basis_rate.index, clock
+            assert day not in context.macro_anchors.index, clock
+            assert context.market.close.index.max() == prev, clock
+            continue
+
+        assert context.market.close.index.max() == day, clock
+        assert context.spot_basis_rate.loc[prev, "rb"] == pytest.approx(0.01), clock
+        if spot_rb_released:
+            assert context.spot_basis_rate.loc[day, "rb"] == pytest.approx(0.03), clock
+        else:
+            assert np.isnan(context.spot_basis_rate.loc[day, "rb"]), clock
+        if spot_hc_released:
+            assert context.spot_basis_rate.loc[day, "hc"] == pytest.approx(99.0), clock
+        else:
+            assert np.isnan(context.spot_basis_rate.loc[day, "hc"]), clock
+        if macro_released:
+            assert context.macro_anchors.loc[day, "dxy_lag1"] == pytest.approx(105.0), clock
+        else:
+            assert context.macro_anchors.loc[day].isna().all(), clock
+
+        if carry_released:
+            assert context.market.carry.loc[day].notna().all(), clock
+            assert not np.isnan(
+                context.endogenous_market.loc[day, "market_avg_carry"]
+            ), clock
+            assert (
+                context.endogenous_sector["sector_avg_carry"]
+                .loc[day]
+                .notna()
+                .all()
+            ), clock
+        else:
+            assert context.market.carry.loc[day].isna().all(), clock
+            assert np.isnan(
+                context.endogenous_market.loc[day, "market_avg_carry"]
+            ), clock
+            assert (
+                context.endogenous_sector["sector_avg_carry"]
+                .loc[day]
+                .isna()
+                .all()
+            ), clock
+
+        if inv_released:
+            assert context.market.inventory.loc[day].drop("rb").notna().all(), clock
+            # 18:00:01 exceeds the daily 18:00 ceiling even at 19:00.
+            assert np.isnan(context.market.inventory.loc[day, "rb"]), clock
+        else:
+            assert context.market.inventory.loc[day].isna().all(), clock
+
+    # Date-only cutoff keeps the end-of-day convention: releases at 18:00 are
+    # visible, while 18:00:01 exceeds the per-day ceiling.
+    date_only = load_phase3_context(root, as_of_date="2022-06-30")
+    assert date_only.as_of_date == day
+    assert date_only.market.close.index.max() == day
+    assert date_only.spot_basis_rate.loc[day, "rb"] == pytest.approx(0.03)
+    assert date_only.spot_basis_rate.loc[day, "hc"] == pytest.approx(99.0)
+    assert date_only.macro_anchors.loc[day, "dxy_lag1"] == pytest.approx(105.0)
+    assert date_only.market.carry.loc[day].notna().all()
+    assert date_only.market.inventory.loc[day].drop("rb").notna().all()
+    assert np.isnan(date_only.market.inventory.loc[day, "rb"])
+    assert date_only.endogenous_sector["sector_avg_carry"].loc[day].notna().all()
+
+
+def test_phase2_bounds_default_prepare_and_load_market_remain_guarded(
+    tmp_path,
+    demo_frames,
+) -> None:
+    from alphaforge.evaluator.market import bounds, load_market, prepare
+
+    start, end = bounds()
+    assert start == pd.Timestamp("2015-01-01")
+    assert end == pd.Timestamp("2023-12-31")
+
+    extended = _extend_frames_post_2023(demo_frames)
+    with pytest.raises(ValueError, match="OOS"):
+        prepare(*extended)
+
+    root = tmp_path / "processed"
+    root.mkdir()
+    _write_phase3_root(root, extended)
+    market = load_market(root)
+    assert market.close.index.max() <= end
+    assert market.close.index.max() == pd.Timestamp("2022-12-30")

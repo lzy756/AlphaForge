@@ -2,9 +2,13 @@
 # China Commodity Futures Universe Metadata
 # 说明：
 #   - research_pool: true  -> 参与全市场大样本因子挖掘与统计普适性检验（防过拟合）
+#   - baseline_pool: true  -> Phase 2 冻结人工基准 48 品种集合；false 表示 Phase 3 扩展新增 13 品种
 #   - exec_pool_100k_hint  -> 10 万资金中小合约参考标识（实盘前仍会按当日真实
-#                             名义价值 <= settings.max_contract_notional_cny 动态校验）
-#   - 合约乘数/最小变动价位在阶段一拉取 TqSdk 合约字典后会自动校验更新
+#                             名义价值 <= settings.max_contract_notional_cny 动态校验；
+#                             Phase 3 新增 13 品种默认设为 false）
+#   - listing_date         -> 品种上市日期（ISO YYYY-MM-DD），供 as_of_date 时间锁过滤使用
+#   - 合约乘数/最小变动价位在拉取交易所/TqSdk 合约字典后会自动校验更新
+#   - 品种扩展来源与修订说明见 docs/UNIVERSE_EXPANSION.md
 # ============================================================
 
 sectors:
@@ -19,63 +23,76 @@ sectors:
 
 symbols:
   # ---------------- 黑色及建材 (ferrous) ----------------
-  rb: {name: "螺纹钢", exchange: "SHFE", sector: "ferrous", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  hc: {name: "热轧卷板", exchange: "SHFE", sector: "ferrous", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  FG: {name: "玻璃", exchange: "CZCE", sector: "ferrous", multiplier: 20, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  SA: {name: "纯碱", exchange: "CZCE", sector: "ferrous", multiplier: 20, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  SM: {name: "锰硅", exchange: "CZCE", sector: "ferrous", multiplier: 5, tick_size: 2.0, has_night: false, research_pool: true, exec_pool_100k_hint: true}
-  SF: {name: "硅铁", exchange: "CZCE", sector: "ferrous", multiplier: 5, tick_size: 2.0, has_night: false, research_pool: true, exec_pool_100k_hint: true}
-  i:  {name: "铁矿石", exchange: "DCE", sector: "ferrous", multiplier: 100, tick_size: 0.5, has_night: true, research_pool: true, exec_pool_100k_hint: false}
-  jm: {name: "焦煤", exchange: "DCE", sector: "ferrous", multiplier: 60, tick_size: 0.5, has_night: true, research_pool: true, exec_pool_100k_hint: false}
-  j:  {name: "焦炭", exchange: "DCE", sector: "ferrous", multiplier: 100, tick_size: 0.5, has_night: true, research_pool: true, exec_pool_100k_hint: false}
+  rb: {name: "螺纹钢", exchange: "SHFE", sector: "ferrous", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2009-03-27"}
+  hc: {name: "热轧卷板", exchange: "SHFE", sector: "ferrous", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2014-03-21"}
+  ss: {name: "不锈钢", exchange: "SHFE", sector: "ferrous", multiplier: 5, tick_size: 5.0, has_night: true, research_pool: true, baseline_pool: false, exec_pool_100k_hint: false, listing_date: "2019-09-25", note: "Phase 3 扩展；SHFE 钢材系列，夜盘 21:00-01:00（受镍铬成本联动）"}
+  FG: {name: "玻璃", exchange: "CZCE", sector: "ferrous", multiplier: 20, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2012-12-03"}
+  SA: {name: "纯碱", exchange: "CZCE", sector: "ferrous", multiplier: 20, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2019-12-06"}
+  SM: {name: "锰硅", exchange: "CZCE", sector: "ferrous", multiplier: 5, tick_size: 2.0, has_night: false, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2014-08-08"}
+  SF: {name: "硅铁", exchange: "CZCE", sector: "ferrous", multiplier: 5, tick_size: 2.0, has_night: false, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2014-08-08"}
+  i:  {name: "铁矿石", exchange: "DCE", sector: "ferrous", multiplier: 100, tick_size: 0.5, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "2013-10-18"}
+  jm: {name: "焦煤", exchange: "DCE", sector: "ferrous", multiplier: 60, tick_size: 0.5, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "2013-03-22"}
+  j:  {name: "焦炭", exchange: "DCE", sector: "ferrous", multiplier: 100, tick_size: 0.5, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "2011-04-15"}
 
   # ---------------- 能源化工 (energy_chem) ----------------
-  TA: {name: "PTA", exchange: "CZCE", sector: "energy_chem", multiplier: 5, tick_size: 2.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  MA: {name: "甲醇", exchange: "CZCE", sector: "energy_chem", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  UR: {name: "尿素", exchange: "CZCE", sector: "energy_chem", multiplier: 20, tick_size: 1.0, has_night: false, research_pool: true, exec_pool_100k_hint: true}
-  PF: {name: "短纤", exchange: "CZCE", sector: "energy_chem", multiplier: 5, tick_size: 2.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  v:  {name: "PVC", exchange: "DCE", sector: "energy_chem", multiplier: 5, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  l:  {name: "塑料", exchange: "DCE", sector: "energy_chem", multiplier: 5, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  pp: {name: "聚丙烯", exchange: "DCE", sector: "energy_chem", multiplier: 5, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  eg: {name: "乙二醇", exchange: "DCE", sector: "energy_chem", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  eb: {name: "苯乙烯", exchange: "DCE", sector: "energy_chem", multiplier: 5, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  fu: {name: "燃料油", exchange: "SHFE", sector: "energy_chem", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  bu: {name: "石油沥青", exchange: "SHFE", sector: "energy_chem", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  sp: {name: "纸浆", exchange: "SHFE", sector: "energy_chem", multiplier: 10, tick_size: 2.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  lu: {name: "低硫燃料油", exchange: "INE", sector: "energy_chem", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  br: {name: "合成橡胶", exchange: "SHFE", sector: "energy_chem", multiplier: 5, tick_size: 5.0, has_night: true, research_pool: true, exec_pool_100k_hint: false}
-  ru: {name: "天然橡胶", exchange: "SHFE", sector: "energy_chem", multiplier: 10, tick_size: 5.0, has_night: true, research_pool: true, exec_pool_100k_hint: false}
-  pg: {name: "液化石油气", exchange: "DCE", sector: "energy_chem", multiplier: 20, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: false}
-  sc: {name: "原油", exchange: "INE", sector: "energy_chem", multiplier: 1000, tick_size: 0.1, has_night: true, research_pool: true, exec_pool_100k_hint: false, note: "单手名义价值 50-60万，10w 资金严禁交易，仅作研究池与全球宏观锚"}
+  TA: {name: "PTA", exchange: "CZCE", sector: "energy_chem", multiplier: 5, tick_size: 2.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2006-12-18"}
+  MA: {name: "甲醇", exchange: "CZCE", sector: "energy_chem", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2011-10-28"}
+  UR: {name: "尿素", exchange: "CZCE", sector: "energy_chem", multiplier: 20, tick_size: 1.0, has_night: false, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2019-08-09"}
+  PF: {name: "短纤", exchange: "CZCE", sector: "energy_chem", multiplier: 5, tick_size: 2.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2020-10-12"}
+  SH: {name: "烧碱", exchange: "CZCE", sector: "energy_chem", multiplier: 30, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: false, exec_pool_100k_hint: false, listing_date: "2023-09-15", note: "Phase 3 扩展；30干吨/手，上市同步开展夜盘 21:00-23:00"}
+  PX: {name: "对二甲苯", exchange: "CZCE", sector: "energy_chem", multiplier: 5, tick_size: 2.0, has_night: true, research_pool: true, baseline_pool: false, exec_pool_100k_hint: false, listing_date: "2023-09-15", note: "Phase 3 扩展；PTA 上游原料，夜盘 21:00-23:00"}
+  PR: {name: "瓶片", exchange: "CZCE", sector: "energy_chem", multiplier: 15, tick_size: 2.0, has_night: true, research_pool: true, baseline_pool: false, exec_pool_100k_hint: false, listing_date: "2024-08-30", note: "Phase 3 扩展；瓶级聚酯切片，上市同步开展夜盘 21:00-23:00"}
+  PL: {name: "丙烯", exchange: "CZCE", sector: "energy_chem", multiplier: 20, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: false, exec_pool_100k_hint: false, listing_date: "2025-07-22", note: "Phase 3 扩展；聚丙烯上游单体，上市同步开展夜盘 21:00-23:00"}
+  v:  {name: "PVC", exchange: "DCE", sector: "energy_chem", multiplier: 5, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2009-05-25"}
+  l:  {name: "塑料", exchange: "DCE", sector: "energy_chem", multiplier: 5, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2007-07-31"}
+  pp: {name: "聚丙烯", exchange: "DCE", sector: "energy_chem", multiplier: 5, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2014-02-28"}
+  eg: {name: "乙二醇", exchange: "DCE", sector: "energy_chem", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2018-12-10"}
+  eb: {name: "苯乙烯", exchange: "DCE", sector: "energy_chem", multiplier: 5, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2019-09-26"}
+  bz: {name: "纯苯", exchange: "DCE", sector: "energy_chem", multiplier: 30, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: false, exec_pool_100k_hint: false, listing_date: "2025-07-08", note: "Phase 3 扩展；苯乙烯上游原料，上市同步开展夜盘 21:00-23:00"}
+  fu: {name: "燃料油", exchange: "SHFE", sector: "energy_chem", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2004-08-25"}
+  bu: {name: "石油沥青", exchange: "SHFE", sector: "energy_chem", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2013-10-09"}
+  sp: {name: "纸浆", exchange: "SHFE", sector: "energy_chem", multiplier: 10, tick_size: 2.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2018-11-27"}
+  lu: {name: "低硫燃料油", exchange: "INE", sector: "energy_chem", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2020-06-22"}
+  br: {name: "合成橡胶", exchange: "SHFE", sector: "energy_chem", multiplier: 5, tick_size: 5.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "2023-07-28"}
+  ru: {name: "天然橡胶", exchange: "SHFE", sector: "energy_chem", multiplier: 10, tick_size: 5.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "1995-03-26"}
+  nr: {name: "20号胶", exchange: "INE", sector: "energy_chem", multiplier: 10, tick_size: 5.0, has_night: true, research_pool: true, baseline_pool: false, exec_pool_100k_hint: false, listing_date: "2019-08-12", note: "Phase 3 扩展；INE 国际化品种，保税净价（不含税）报价，夜盘 21:00-23:00"}
+  pg: {name: "液化石油气", exchange: "DCE", sector: "energy_chem", multiplier: 20, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "2020-03-30"}
+  sc: {name: "原油", exchange: "INE", sector: "energy_chem", multiplier: 1000, tick_size: 0.1, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "2018-03-26", note: "单手名义价值 50-60万，10w 资金严禁交易，仅作研究池与全球宏观锚"}
 
   # ---------------- 油脂油料 (oilseeds) ----------------
-  m:  {name: "豆粕", exchange: "DCE", sector: "oilseeds", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  RM: {name: "菜粕", exchange: "CZCE", sector: "oilseeds", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  PK: {name: "花生", exchange: "CZCE", sector: "oilseeds", multiplier: 5, tick_size: 2.0, has_night: false, research_pool: true, exec_pool_100k_hint: true}
-  y:  {name: "豆油", exchange: "DCE", sector: "oilseeds", multiplier: 10, tick_size: 2.0, has_night: true, research_pool: true, exec_pool_100k_hint: false}
-  p:  {name: "棕榈油", exchange: "DCE", sector: "oilseeds", multiplier: 10, tick_size: 2.0, has_night: true, research_pool: true, exec_pool_100k_hint: false}
-  OI: {name: "菜籽油", exchange: "CZCE", sector: "oilseeds", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: false}
+  a:  {name: "黄大豆1号", exchange: "DCE", sector: "oilseeds", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: false, exec_pool_100k_hint: false, listing_date: "2002-03-15", note: "Phase 3 扩展；俗称豆一（国产非转基因食用大豆），夜盘 21:00-23:00"}
+  b:  {name: "黄大豆2号", exchange: "DCE", sector: "oilseeds", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: false, exec_pool_100k_hint: false, listing_date: "2004-12-22", note: "Phase 3 扩展；俗称豆二（压榨用大豆），夜盘 21:00-23:00"}
+  m:  {name: "豆粕", exchange: "DCE", sector: "oilseeds", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2000-07-17"}
+  RM: {name: "菜粕", exchange: "CZCE", sector: "oilseeds", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2012-12-28"}
+  PK: {name: "花生", exchange: "CZCE", sector: "oilseeds", multiplier: 5, tick_size: 2.0, has_night: false, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2021-02-01"}
+  y:  {name: "豆油", exchange: "DCE", sector: "oilseeds", multiplier: 10, tick_size: 2.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "2006-01-09"}
+  p:  {name: "棕榈油", exchange: "DCE", sector: "oilseeds", multiplier: 10, tick_size: 2.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "2007-10-29"}
+  OI: {name: "菜籽油", exchange: "CZCE", sector: "oilseeds", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "2007-06-08"}
 
   # ---------------- 谷物及农产品 (grains_agri) ----------------
-  c:  {name: "玉米", exchange: "DCE", sector: "grains_agri", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  cs: {name: "玉米淀粉", exchange: "DCE", sector: "grains_agri", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  jd: {name: "鸡蛋", exchange: "DCE", sector: "grains_agri", multiplier: 10, tick_size: 1.0, has_night: false, research_pool: true, exec_pool_100k_hint: true, note: "报价单位元/500千克，交易单位5吨/手，报价乘数=10"}
-  AP: {name: "苹果", exchange: "CZCE", sector: "grains_agri", multiplier: 10, tick_size: 1.0, has_night: false, research_pool: true, exec_pool_100k_hint: false}
-  lh: {name: "生猪", exchange: "DCE", sector: "grains_agri", multiplier: 16, tick_size: 5.0, has_night: false, research_pool: true, exec_pool_100k_hint: false}
+  c:  {name: "玉米", exchange: "DCE", sector: "grains_agri", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2004-09-22"}
+  cs: {name: "玉米淀粉", exchange: "DCE", sector: "grains_agri", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2014-12-19"}
+  jd: {name: "鸡蛋", exchange: "DCE", sector: "grains_agri", multiplier: 10, tick_size: 1.0, has_night: false, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2013-11-08", note: "报价单位元/500千克，交易单位5吨/手，报价乘数=10"}
+  AP: {name: "苹果", exchange: "CZCE", sector: "grains_agri", multiplier: 10, tick_size: 1.0, has_night: false, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "2017-12-22"}
+  CJ: {name: "红枣", exchange: "CZCE", sector: "grains_agri", multiplier: 5, tick_size: 5.0, has_night: false, research_pool: true, baseline_pool: false, exec_pool_100k_hint: false, listing_date: "2019-04-30", note: "Phase 3 扩展；无夜盘"}
+  lh: {name: "生猪", exchange: "DCE", sector: "grains_agri", multiplier: 16, tick_size: 5.0, has_night: false, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "2021-01-08"}
 
   # ---------------- 软商品 (softs) ----------------
-  SR: {name: "白糖", exchange: "CZCE", sector: "softs", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: true}
-  CF: {name: "棉花", exchange: "CZCE", sector: "softs", multiplier: 5, tick_size: 5.0, has_night: true, research_pool: true, exec_pool_100k_hint: false}
+  SR: {name: "白糖", exchange: "CZCE", sector: "softs", multiplier: 10, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2006-01-06"}
+  CF: {name: "棉花", exchange: "CZCE", sector: "softs", multiplier: 5, tick_size: 5.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "2004-06-01"}
 
   # ---------------- 有色与新能源 (nonferrous & new_energy) ----------------
-  si: {name: "工业硅", exchange: "GFEX", sector: "new_energy", multiplier: 5, tick_size: 5.0, has_night: false, research_pool: true, exec_pool_100k_hint: true}
-  lc: {name: "碳酸锂", exchange: "GFEX", sector: "new_energy", multiplier: 1, tick_size: 20.0, has_night: false, research_pool: true, exec_pool_100k_hint: false}
-  ao: {name: "氧化铝", exchange: "SHFE", sector: "nonferrous", multiplier: 20, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: false}
-  cu: {name: "沪铜", exchange: "SHFE", sector: "nonferrous", multiplier: 5, tick_size: 10.0, has_night: true, research_pool: true, exec_pool_100k_hint: false}
-  al: {name: "沪铝", exchange: "SHFE", sector: "nonferrous", multiplier: 5, tick_size: 5.0, has_night: true, research_pool: true, exec_pool_100k_hint: false}
-  zn: {name: "沪锌", exchange: "SHFE", sector: "nonferrous", multiplier: 5, tick_size: 5.0, has_night: true, research_pool: true, exec_pool_100k_hint: false}
-  ni: {name: "沪镍", exchange: "SHFE", sector: "nonferrous", multiplier: 1, tick_size: 10.0, has_night: true, research_pool: true, exec_pool_100k_hint: false}
+  si: {name: "工业硅", exchange: "GFEX", sector: "new_energy", multiplier: 5, tick_size: 5.0, has_night: false, research_pool: true, baseline_pool: true, exec_pool_100k_hint: true, listing_date: "2022-12-22"}
+  lc: {name: "碳酸锂", exchange: "GFEX", sector: "new_energy", multiplier: 1, tick_size: 20.0, has_night: false, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "2023-07-21"}
+  ps: {name: "多晶硅", exchange: "GFEX", sector: "new_energy", multiplier: 3, tick_size: 5.0, has_night: false, research_pool: true, baseline_pool: false, exec_pool_100k_hint: false, listing_date: "2024-12-26", note: "Phase 3 扩展；GFEX 光伏新能源品种，无夜盘"}
+  ao: {name: "氧化铝", exchange: "SHFE", sector: "nonferrous", multiplier: 20, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "2023-06-19"}
+  cu: {name: "沪铜", exchange: "SHFE", sector: "nonferrous", multiplier: 5, tick_size: 10.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "1993-03-26"}
+  al: {name: "沪铝", exchange: "SHFE", sector: "nonferrous", multiplier: 5, tick_size: 5.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "1993-11-26"}
+  zn: {name: "沪锌", exchange: "SHFE", sector: "nonferrous", multiplier: 5, tick_size: 5.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "2007-03-26"}
+  pb: {name: "沪铅", exchange: "SHFE", sector: "nonferrous", multiplier: 5, tick_size: 5.0, has_night: true, research_pool: true, baseline_pool: false, exec_pool_100k_hint: false, listing_date: "2011-03-24", note: "Phase 3 扩展；2011-03-24 上市为 25 吨/手，2013-09-02 起调整为 5 吨/手，夜盘 21:00-01:00"}
+  ni: {name: "沪镍", exchange: "SHFE", sector: "nonferrous", multiplier: 1, tick_size: 10.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "2015-03-27"}
+  sn: {name: "沪锡", exchange: "SHFE", sector: "nonferrous", multiplier: 1, tick_size: 10.0, has_night: true, research_pool: true, baseline_pool: false, exec_pool_100k_hint: false, listing_date: "2015-03-27", note: "Phase 3 扩展；与沪镍同日上市，夜盘 21:00-01:00"}
 
   # ---------------- 贵金属 (precious) ----------------
-  au: {name: "沪金", exchange: "SHFE", sector: "precious", multiplier: 1000, tick_size: 0.02, has_night: true, research_pool: true, exec_pool_100k_hint: false}
-  ag: {name: "沪银", exchange: "SHFE", sector: "precious", multiplier: 15, tick_size: 1.0, has_night: true, research_pool: true, exec_pool_100k_hint: false}
+  au: {name: "沪金", exchange: "SHFE", sector: "precious", multiplier: 1000, tick_size: 0.02, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "2008-01-09"}
+  ag: {name: "沪银", exchange: "SHFE", sector: "precious", multiplier: 15, tick_size: 1.0, has_night: true, research_pool: true, baseline_pool: true, exec_pool_100k_hint: false, listing_date: "2012-05-10"}

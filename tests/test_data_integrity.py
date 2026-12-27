@@ -1715,6 +1715,24 @@ def _tq_kline(dates: list[str], closes: list[float]) -> pd.DataFrame:
     )
 
 
+def test_dce_monthly_average_does_not_replace_standard_contract(tmp_path: Path) -> None:
+    client = _FakeTqClient(
+        active_ids=["DCE.l2605F", "DCE.l2605"],
+        expired_ids=["DCE.l2505F"],
+        klines={"DCE.l2605": _tq_kline(["2026-01-05"], [7000.0])},
+        quotes={"DCE.l2605": {"expire_datetime": "2026-05-15 00:00:00",
+                               "volume_multiple": 5.0, "price_tick": 1.0}},
+    )
+    loader = TqDataLoader(
+        client=client, raw_dir=tmp_path, max_retries=1,
+        now_fn=lambda: pd.Timestamp("2026-01-20 16:00"),
+    )
+    loader.sync_symbol_daily("l", start_date="2025-01-01")
+    bars = pd.read_parquet(tmp_path / "daily/l.parquet")
+    assert bars.instrument_id.tolist() == ["DCE.l2605"]
+    assert client.kline_calls == [("DCE.l2605", 86400)]
+
+
 def test_tq_loader_incremental_skips_expired_contracts(tmp_path: Path) -> None:
     rb_universe = {
         "rb": {

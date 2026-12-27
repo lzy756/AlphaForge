@@ -860,6 +860,12 @@ class TqDataLoader:
                 )
                 return None
 
+        # DCE monthly-average contracts are distinct from standard deliveries
+        # with the same month and must not overwrite their contract keys.
+        if exchange == "DCE":
+            active_ids = [s for s in active_ids if not s.endswith("F")]
+            expired_ids = [s for s in expired_ids if not s.endswith("F")]
+
         # Active contracts take priority; expired contracts are ordered newest first.
         candidates: list[dict[str, Any]] = []
         seen_ids: set[str] = set()

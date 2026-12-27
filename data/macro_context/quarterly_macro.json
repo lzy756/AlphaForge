@@ -397,6 +397,191 @@
       "global_usd_rates": "美联储12月按兵不动并暗示明年降息，美债10年期收益率由5%回落至3.9%，美元指数降至101；巴以冲突升级、红海袭击扰动航运，布伦特原油回落至77美元。",
       "commodity_supply_shocks": "政策发力与弱现实博弈，螺纹钢4000元、铁矿石1000元、纯碱走强，集运欧线因红海绕行大涨，原油走弱。",
       "market_regime": "政策发力与弱现实博弈，商品震荡分化。"
+    },
+    {
+      "quarter": "2024-Q1",
+      "start_date": "2024-01-01",
+      "end_date": "2024-03-31",
+      "available_at": "2024-03-31",
+      "monetary_credit": "3月29日，中债1年期和10年期国债收益率分别为1.72%和2.29%。",
+      "real_estate_infra": "国家统计局3月22日公布，1至2月全国房地产开发投资11842亿元，同比下降9.0%。",
+      "global_usd_rates": "美东时间3月20日，美联储将联邦基金利率目标区间维持在5.25%至5.50%。",
+      "commodity_supply_shocks": "国家统计局3月22日公布，1至2月规上工业原煤产量7.1亿吨，同比下降4.2%。",
+      "market_regime": "本季截至3月29日，研究池中有57个品种具备至少40个交易日的收益记录，其中27个品种的季内累计毛收益为正。",
+      "sources": [
+        "https://www.stats.gov.cn/sj/zxfb/202403/t20240322_1948133.html",
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240320a.htm",
+        "https://www.stats.gov.cn/sj/zxfb/202403/t20240322_1948121.html"
+      ]
+    },
+    {
+      "quarter": "2024-Q2",
+      "start_date": "2024-04-01",
+      "end_date": "2024-06-30",
+      "available_at": "2024-06-30",
+      "monetary_credit": "6月20日1年期LPR为3.45%，5年期以上LPR为3.95%。6月28日，中债1年期和10年期国债收益率分别为1.54%和2.21%。",
+      "real_estate_infra": "国家统计局6月17日公布，1至5月全国房地产开发投资40632亿元，同比下降10.1%。",
+      "global_usd_rates": "美东时间6月12日，美联储将联邦基金利率目标区间维持在5.25%至5.50%。",
+      "commodity_supply_shocks": "国家统计局6月17日公布，5月规上工业原煤产量3.8亿吨，同比下降0.8%。",
+      "market_regime": "本季截至6月28日，研究池中有57个品种具备至少40个交易日的收益记录，其中42个品种的季内累计毛收益为正。",
+      "sources": [
+        "https://www.chinamoney.com.cn/chinese/rdgz/20240620/2898476.html",
+        "https://www.stats.gov.cn/sj/zxfb/202406/t20240617_1954711.html",
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240612a.htm",
+        "https://www.stats.gov.cn/sj/zxfb/202406/t20240617_1954708.html"
+      ]
+    },
+    {
+      "quarter": "2024-Q3",
+      "start_date": "2024-07-01",
+      "end_date": "2024-09-30",
+      "available_at": "2024-09-30",
+      "monetary_credit": "9月20日1年期LPR为3.35%，5年期以上LPR为3.85%。9月30日，中债1年期和10年期国债收益率分别为1.37%和2.15%。",
+      "real_estate_infra": "国家统计局9月14日公布，1至8月全国房地产开发投资69284亿元，同比下降10.2%。",
+      "global_usd_rates": "美东时间9月18日，美联储将联邦基金利率目标区间下调50个基点至4.75%至5.00%。",
+      "commodity_supply_shocks": "国家统计局9月14日公布，8月规上工业原煤产量4.0亿吨，同比增长2.8%。",
+      "market_regime": "本季截至9月30日，研究池中有57个品种具备至少40个交易日的收益记录，其中15个品种的季内累计毛收益为正。",
+      "sources": [
+        "https://www.chinamoney.com.cn/chinese/rdgz/20240920/2965718.html",
+        "https://www.stats.gov.cn/sj/zxfb/202409/t20240914_1956482.html",
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240918a.htm",
+        "https://www.stats.gov.cn/sj/zxfb/202409/t20240914_1956480.html"
+      ]
+    },
+    {
+      "quarter": "2024-Q4",
+      "start_date": "2024-10-01",
+      "end_date": "2024-12-31",
+      "available_at": "2024-12-31",
+      "monetary_credit": "12月20日1年期LPR为3.1%，5年期以上LPR为3.6%。12月31日，中债1年期和10年期国债收益率分别为1.08%和1.68%。",
+      "real_estate_infra": "国家统计局12月16日公布，1至11月全国房地产开发投资93634亿元，同比下降10.4%。",
+      "global_usd_rates": "美东时间12月18日，美联储将联邦基金利率目标区间下调25个基点至4.25%至4.50%。",
+      "commodity_supply_shocks": "国家统计局12月16日公布，11月规上工业原煤产量4.3亿吨，同比增长1.8%。",
+      "market_regime": "本季截至12月31日，研究池中有58个品种具备至少40个交易日的收益记录，其中14个品种的季内累计毛收益为正。",
+      "sources": [
+        "https://www.chinamoney.com.cn/chinese/rdgz/20241220/3022921.html",
+        "https://www.stats.gov.cn/sj/zxfb/202412/t20241216_1957761.html",
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20241218a.htm",
+        "https://www.stats.gov.cn/sj/zxfb/202412/t20241216_1957757.html"
+      ]
+    },
+    {
+      "quarter": "2025-Q1",
+      "start_date": "2025-01-01",
+      "end_date": "2025-03-31",
+      "available_at": "2025-03-31",
+      "monetary_credit": "3月20日1年期LPR为3.1%，5年期以上LPR为3.6%。3月31日，中债1年期和10年期国债收益率分别为1.54%和1.81%。",
+      "real_estate_infra": "国家统计局3月17日公布，1至2月全国房地产开发投资10720亿元，同比下降9.8%。",
+      "global_usd_rates": "美东时间3月19日，美联储将联邦基金利率目标区间维持在4.25%至4.50%。",
+      "commodity_supply_shocks": "国家统计局3月17日公布，1至2月规上工业原煤产量7.7亿吨，同比增长7.7%。",
+      "market_regime": "本季截至3月31日，研究池中有59个品种具备至少40个交易日的收益记录，其中24个品种的季内累计毛收益为正。",
+      "sources": [
+        "https://www.chinamoney.com.cn/chinese/rdgz/20250320/3073398.html",
+        "https://www.stats.gov.cn/sj/zxfb/202503/t20250317_1959016.html",
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250319a.htm",
+        "https://www.stats.gov.cn/sj/zxfb/202503/t20250317_1959013.html"
+      ]
+    },
+    {
+      "quarter": "2025-Q2",
+      "start_date": "2025-04-01",
+      "end_date": "2025-06-30",
+      "available_at": "2025-06-30",
+      "monetary_credit": "6月20日1年期LPR为3.0%，5年期以上LPR为3.5%。6月30日，中债1年期和10年期国债收益率分别为1.34%和1.65%。",
+      "real_estate_infra": "国家统计局6月16日公布，1至5月全国房地产开发投资36234亿元，同比下降10.7%。",
+      "global_usd_rates": "美东时间6月18日，美联储将联邦基金利率目标区间维持在4.25%至4.50%。",
+      "commodity_supply_shocks": "国家统计局6月16日公布，5月规上工业原煤产量4.0亿吨，同比增长4.2%。",
+      "market_regime": "本季截至6月30日，研究池中有59个品种具备至少40个交易日的收益记录，其中13个品种的季内累计毛收益为正。",
+      "sources": [
+        "https://www.chinamoney.com.cn/chinese/rdgz/20250620/3136683.html",
+        "https://www.stats.gov.cn/sj/zxfb/202506/t20250616_1960170.html",
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250618a.htm",
+        "https://www.stats.gov.cn/sj/zxfb/202506/t20250616_1960167.html"
+      ]
+    },
+    {
+      "quarter": "2025-Q3",
+      "start_date": "2025-07-01",
+      "end_date": "2025-09-30",
+      "available_at": "2025-09-30",
+      "monetary_credit": "9月22日1年期LPR为3.0%，5年期以上LPR为3.5%。9月30日，中债1年期和10年期国债收益率分别为1.37%和1.86%。",
+      "real_estate_infra": "国家统计局9月15日公布，1至8月全国房地产开发投资60309亿元，同比下降12.9%。",
+      "global_usd_rates": "美东时间9月17日，美联储将联邦基金利率目标区间下调25个基点至4.00%至4.25%。",
+      "commodity_supply_shocks": "国家统计局9月15日公布，8月规上工业原煤产量3.9亿吨，同比下降3.2%。",
+      "market_regime": "本季截至9月30日，研究池中有61个品种具备至少40个交易日的收益记录，其中26个品种的季内累计毛收益为正。",
+      "sources": [
+        "https://www.chinamoney.com.cn/chinese/rdgz/20250922/3200415.html",
+        "https://www.stats.gov.cn/sj/zxfb/202509/t20250915_1961183.html",
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250917a.htm",
+        "https://www.stats.gov.cn/sj/zxfb/202509/t20250915_1961176.html"
+      ]
+    },
+    {
+      "quarter": "2025-Q4",
+      "start_date": "2025-10-01",
+      "end_date": "2025-12-31",
+      "available_at": "2025-12-31",
+      "monetary_credit": "12月22日1年期LPR为3.0%，5年期以上LPR为3.5%。12月31日，中债1年期和10年期国债收益率分别为1.34%和1.85%。",
+      "real_estate_infra": "国家统计局12月15日公布，1至11月全国房地产开发投资78591亿元，同比下降15.9%。",
+      "global_usd_rates": "美东时间12月10日，美联储将联邦基金利率目标区间下调25个基点至3.50%至3.75%。",
+      "commodity_supply_shocks": "国家统计局12月15日公布，11月规上工业原煤产量4.3亿吨，同比下降0.5%。",
+      "market_regime": "本季截至12月31日，研究池中有61个品种具备至少40个交易日的收益记录，其中34个品种的季内累计毛收益为正。",
+      "sources": [
+        "https://www.chinamoney.com.cn/chinese/rdgz/20251222/3256124.html",
+        "https://www.stats.gov.cn/sj/zxfb/202512/t20251215_1962072.html",
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20251210a.htm",
+        "https://www.stats.gov.cn/sj/zxfb/202512/t20251215_1962070.html"
+      ]
+    },
+    {
+      "quarter": "2026-Q1",
+      "start_date": "2026-01-01",
+      "end_date": "2026-03-31",
+      "available_at": "2026-03-31",
+      "monetary_credit": "3月20日1年期LPR为3.0%，5年期以上LPR为3.5%。3月31日，中债1年期和10年期国债收益率分别为1.22%和1.82%。",
+      "real_estate_infra": "国家统计局3月16日公布，1至2月全国房地产开发投资9612亿元，同比下降11.1%。",
+      "global_usd_rates": "美东时间3月18日，美联储将联邦基金利率目标区间维持在3.50%至3.75%。",
+      "commodity_supply_shocks": "国家统计局3月16日公布，1至2月规上工业原煤产量7.6亿吨，同比下降0.3%。",
+      "market_regime": "本季截至3月31日，研究池中有61个品种具备至少40个交易日的收益记录，其中49个品种的季内累计毛收益为正。",
+      "sources": [
+        "https://www.chinamoney.com.cn/chinese/rdgz/20260320/3301473.html",
+        "https://www.stats.gov.cn/sj/zxfb/202603/t20260316_1962785.html",
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260318a.htm",
+        "https://www.stats.gov.cn/sj/zxfb/202603/t20260316_1962787.html"
+      ]
+    },
+    {
+      "quarter": "2026-Q2",
+      "start_date": "2026-04-01",
+      "end_date": "2026-06-30",
+      "available_at": "2026-06-30",
+      "monetary_credit": "6月22日1年期LPR为3.0%，5年期以上LPR为3.5%。6月30日，中债1年期和10年期国债收益率分别为1.12%和1.73%。",
+      "real_estate_infra": "国家统计局6月16日公布，1至5月全国房地产开发投资30356亿元，同比下降16.2%。",
+      "global_usd_rates": "美东时间6月17日，美联储将联邦基金利率目标区间维持在3.50%至3.75%。",
+      "commodity_supply_shocks": "国家统计局6月16日公布，5月规上工业原煤产量4.0亿吨，同比下降1.7%。",
+      "market_regime": "本季截至6月30日，研究池中有61个品种具备至少40个交易日的收益记录，其中14个品种的季内累计毛收益为正。",
+      "sources": [
+        "https://www.chinamoney.com.cn/chinese/rdgz/20260622/3361525.html",
+        "https://www.stats.gov.cn/sj/zxfb/202606/t20260616_1963950.html",
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260617a.htm",
+        "https://www.stats.gov.cn/sj/zxfb/202606/t20260616_1963948.html"
+      ]
+    },
+    {
+      "quarter": "2026-Q3",
+      "start_date": "2026-07-01",
+      "end_date": "2026-09-30",
+      "available_at": "2026-09-30",
+      "monetary_credit": "9月30日，中债1年期和10年期国债收益率分别为1.22%和1.68%。",
+      "real_estate_infra": "国家统计局9月15日公布，1至8月全国房地产开发投资47979亿元，同比下降19.9%。",
+      "global_usd_rates": "美东时间9月16日，美联储将联邦基金利率目标区间上调25个基点至3.75%至4.00%。",
+      "commodity_supply_shocks": "国家统计局9月15日公布，8月规上工业原煤产量3.6亿吨，同比下降7.7%。",
+      "market_regime": "本季截至9月30日，研究池中有61个品种具备至少40个交易日的收益记录，其中39个品种的季内累计毛收益为正。",
+      "sources": [
+        "https://www.stats.gov.cn/sj/zxfb/202609/t20260915_1965310.html",
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260916a.htm",
+        "https://www.stats.gov.cn/sj/zxfb/202609/t20260915_1965312.html"
+      ]
     }
   ]
 }

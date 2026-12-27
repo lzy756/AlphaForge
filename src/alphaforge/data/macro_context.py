@@ -13,7 +13,7 @@ import json
 import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field as dataclass_field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -81,6 +81,22 @@ def _to_naive_timestamp(value: Any, *, field_name: str = "as_of_date") -> pd.Tim
     if ts.tzinfo is not None:
         ts = ts.tz_convert("Asia/Shanghai").tz_localize(None)
     return ts
+
+
+def _explicit_midnight(value: Any, cutoff: pd.Timestamp) -> bool:
+    """A wall-clock midnight is earlier than today's releases.
+
+    Naive normalized pandas dates remain day labels for compatibility.
+    """
+    if cutoff != cutoff.normalize():
+        return False
+    if isinstance(value, str):
+        return ":" in value or "T" in value
+    if isinstance(value, np.datetime64):
+        return np.datetime_data(value.dtype)[0] not in {"Y", "M", "W", "D"}
+    return isinstance(value, _dt.datetime) and (
+        not isinstance(value, pd.Timestamp) or value.tzinfo is not None
+    )
 
 
 def _parse_strict_date(value: Any, *, field_name: str) -> pd.Timestamp:
@@ -231,7 +247,7 @@ def load_quarterly_macro(
             raise ValueError(f"Invalid JSON in {target}: {exc}") from exc
     validate_quarterly_macro(payload)
     selected: list[dict[str, Any]] = []
-    intraday = cutoff != cutoff.normalize()
+    intraday = cutoff != cutoff.normalize() or _explicit_midnight(as_of_date, cutoff)
     for record in payload["quarters"]:
         available = pd.Timestamp(record["available_at"])
         if intraday:
@@ -254,8 +270,7 @@ def retrieve_macro_for_windows(
     quarter is also included. Results are deduplicated and returned in
     strictly ascending quarter order.
     """
-    cutoff = _to_naive_timestamp(as_of_date, field_name="as_of_date")
-    records = load_quarterly_macro(cutoff, path=path)
+    records = load_quarterly_macro(as_of_date, path=path)
     if not records:
         return []
 
@@ -530,6 +545,7 @@ class Phase3Context:
     endogenous_market: pd.DataFrame
     endogenous_sector: dict[str, pd.DataFrame]
     quarterly_macro: list[dict[str, Any]]
+    project_basis_rate: pd.DataFrame = dataclass_field(default_factory=pd.DataFrame)
 
 
 def _empty_aligned_close_panel(market: Market) -> pd.DataFrame:
@@ -578,8 +594,13 @@ def _released_alt_rows(
     return (trade_date <= day) & released
 
 
-def _load_spot_basis_rate(root: Path, cutoff: pd.Timestamp, market: Market) -> pd.DataFrame:
-    path = root / "alt" / "spot_basis.parquet"
+def _load_basis_rate(
+    root: Path,
+    cutoff: pd.Timestamp,
+    market: Market,
+    filename: str,
+) -> pd.DataFrame:
+    path = root / "alt" / filename
     if not path.is_file():
         return _empty_aligned_close_panel(market)
     frame = _read_alt_table(
@@ -609,6 +630,14 @@ def _load_spot_basis_rate(root: Path, cutoff: pd.Timestamp, market: Market) -> p
     pivot = frame.pivot(index="trade_date", columns="symbol", values="dom_basis_rate")
     aligned = pivot.reindex(index=market.close.index, columns=market.close.columns)
     return aligned.astype("float64")
+
+
+def _load_spot_basis_rate(root: Path, cutoff: pd.Timestamp, market: Market) -> pd.DataFrame:
+    return _load_basis_rate(root, cutoff, market, "spot_basis.parquet")
+
+
+def _load_project_basis_rate(root: Path, cutoff: pd.Timestamp, market: Market) -> pd.DataFrame:
+    return _load_basis_rate(root, cutoff, market, "project_basis.parquet")
 
 
 def _load_macro_anchors(root: Path, cutoff: pd.Timestamp, market: Market) -> pd.DataFrame:
@@ -662,7 +691,7 @@ def _load_macro_anchors(root: Path, cutoff: pd.Timestamp, market: Market) -> pd.
 
 
 def load_phase3_context(
-    root: str | Path = PROCESSED_DATA_DIR,
+    root: str | Path | None = None,
     as_of_date: Any = None,
     macro_context_path: str | Path = DEFAULT_QUARTERLY_MACRO_PATH,
     exclude_dce_2015: bool = False,
@@ -670,9 +699,12 @@ def load_phase3_context(
     """Load a strictly time-locked Phase 3 data context.
 
     All Parquet reads for the core market tables are filtered at the Parquet
-    scan layer before preparation. A date-only cutoff includes the full day.
+    scan layer before preparation. An omitted ``as_of_date`` keeps the legacy
+    Phase 2 validation-end default; an explicit ``as_of_date`` is honored even
+    after 2023 without clamping. A date-only cutoff includes the full day.
     An intraday cutoff includes that day's bars from 15:15 onward and limits
-    alternative data to what has already been released.
+    alternative data to what has already been released by the actual Shanghai
+    cutoff, never later than each trade date's 18:00 ceiling.
     """
     from alphaforge.evaluator.market import INPUTS, KEY, bounds, prepare
 
@@ -680,19 +712,27 @@ def load_phase3_context(
     if as_of_date is None:
         cutoff = validation_end
     else:
-        requested = _to_naive_timestamp(as_of_date, field_name="as_of_date")
-        cutoff = validation_end if requested.normalize() > validation_end else requested
+        cutoff = _to_naive_timestamp(as_of_date, field_name="as_of_date")
     if cutoff < start:
         raise ValueError(
             f"as_of_date {cutoff.date()} is before research start {start.date()}"
         )
 
+    # Explicit research dates use a single, continuous timeline. Never silently
+    # substitute the frozen Phase 2 data if the rolling lake is unavailable.
+    if root is None:
+        rolling = PROCESSED_DATA_DIR / "rolling"
+        root = PROCESSED_DATA_DIR
+        if as_of_date is not None and (
+            cutoff.normalize() > validation_end or (rolling / "coverage.json").exists()
+        ):
+            root = rolling
     root_path = Path(root)
     missing = [name for name in INPUTS if not (root_path / f"{name}.parquet").is_file()]
     if missing:
         raise FileNotFoundError(f"{root_path} 缺少 Parquet 文件 " + ", ".join(missing))
     day = cutoff.normalize()
-    before_close = day < cutoff < day + _DAILY_CLOSE
+    before_close = _explicit_midnight(as_of_date, cutoff) or day < cutoff < day + _DAILY_CLOSE
     filters = [("trade_date", ">=", start), ("trade_date", "<" if before_close else "<=", day)]
     gaps = root_path / "gap_execution.parquet"
     dce = {k for k, v in load_universe().items() if v.exchange == "DCE"}
@@ -711,12 +751,19 @@ def load_phase3_context(
         return frame
 
     frames = [read(root_path / f"{name}.parquet", KEY + cols) for name, cols in INPUTS.items()]
-    market = prepare(*frames, events=read(gaps) if gaps.is_file() else None)
+    market = prepare(
+        *frames,
+        events=read(gaps) if gaps.is_file() else None,
+        cutoff=cutoff,
+    )
     spot_basis_rate = _load_spot_basis_rate(root_path, cutoff, market)
+    project_basis_rate = _load_project_basis_rate(root_path, cutoff, market)
     macro_anchors = _load_macro_anchors(root_path, cutoff, market)
     endogenous_market, endogenous_sector = build_endogenous_macro(market)
 
-    quarterly_macro = load_quarterly_macro(cutoff, path=macro_context_path)
+    quarterly_macro = load_quarterly_macro(
+        cutoff if as_of_date is None else as_of_date, path=macro_context_path
+    )
 
     return Phase3Context(
         as_of_date=cutoff,
@@ -726,6 +773,7 @@ def load_phase3_context(
         endogenous_market=endogenous_market,
         endogenous_sector=endogenous_sector,
         quarterly_macro=quarterly_macro,
+        project_basis_rate=project_basis_rate,
     )
 
 

@@ -11,6 +11,8 @@ from alphaforge.data.historical_ticks import build_tick_size_panel
 
 KEY = ["trade_date", "symbol"]
 FEES = ["open_fixed", "close_fixed", "open_rate", "close_rate", "margin_rate"]
+_DAILY_CLOSE = pd.Timedelta(hours=15, minutes=15)
+_ALT_RELEASE = pd.Timedelta(hours=18)
 INPUTS = {
     "signal_bars": [
         "dominant_contract_key",
@@ -109,10 +111,25 @@ def trade_legs(previous, target, roll):
     return abs(target) - kept, abs(previous) - kept
 
 
-def prepare(bars, returns, term, receipts, fees, *, events=None) -> Market:
-    start, end = bounds()
+def prepare(bars, returns, term, receipts, fees, *, events=None, cutoff=None) -> Market:
+    start, phase2_end = bounds()
     universe = load_universe()
     settings = load_settings()["backtest"]
+
+    if cutoff is None:
+        end = phase2_end
+        cutoff_time = None
+    else:
+        cutoff_time = pd.Timestamp(cutoff)
+        if cutoff_time.tzinfo is not None:
+            cutoff_time = cutoff_time.tz_convert("Asia/Shanghai").tz_localize(None)
+        cutoff_day = cutoff_time.normalize()
+        if cutoff_day < start:
+            raise ValueError(
+                f"as_of_date {cutoff_day.date()} is before research start {start.date()}"
+            )
+        before_close = cutoff_day < cutoff_time < cutoff_day + _DAILY_CLOSE
+        end = cutoff_day - pd.Timedelta(days=1) if before_close else cutoff_day
 
     def indexed(frame):
         if not frame.trade_date.between(start, end).all():
@@ -135,7 +152,8 @@ def prepare(bars, returns, term, receipts, fees, *, events=None) -> Market:
             raise ValueError(f"双轨字段不一致 {col}")
     if (
         not b.index.get_level_values("symbol")
-        .isin([s for s, m in universe.items() if m.research_pool])
+        .isin([s for s, m in universe.items() if m.research_pool and
+               (cutoff_time is not None or m.baseline_pool)])
         .all()
     ):
         raise ValueError("研究池外品种")
@@ -184,8 +202,11 @@ def prepare(bars, returns, term, receipts, fees, *, events=None) -> Market:
         return s.where(valid).astype(float).unstack()
 
     def released(table, column):
-        at = table.index.get_level_values("trade_date") + pd.Timedelta(hours=18)
-        return panel(table[column].where(table.available_at <= at).reindex(b.index))
+        trade_dates = table.index.get_level_values("trade_date")
+        released_mask = table.available_at <= trade_dates + _ALT_RELEASE
+        if cutoff_time is not None and cutoff_time != cutoff_time.normalize():
+            released_mask &= table.available_at <= cutoff_time
+        return panel(table[column].where(released_mask).reindex(b.index))
 
     offset = panel(b.roll_diff).cumsum()
     close = panel(b.close_raw)

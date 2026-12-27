@@ -1,6 +1,6 @@
 # Phase 3.0 详细工程设计：金融宏观锚与按季度宏观情境底座
 
-> **对应路线图**：`ROADMAP.md` Phase 3.0（金融宏观锚 + 现货基差接入 + 48 品种内生宏观面板 + 带 `available_at` 时间锁的按季度宏观情境档案）  
+> **对应路线图**：`ROADMAP.md` Phase 3.0（金融宏观锚 + 现货基差与项目主力基差接入 + 按当时可用品种计算的内生宏观面板 + 带 `available_at` 时间锁的按季度宏观情境档案）
 > **核心纪律**：严格 `as_of_date` 硬时间锁防泄露、海外市场价格严格滞后 1 交易日（杜绝美盘时差泄露）、全离线可单测（依赖注入 Mock）、零破坏既有 Phase 1/Phase 2 测试。
 
 ---
@@ -10,8 +10,8 @@
 | 文件 | 职责 | 依赖 |
 | :--- | :--- | :--- |
 | `src/alphaforge/data/macro_loader.py` | 日频金融宏观锚（`macro_anchors.parquet`）Schema 契约、数据源拉取器（中债 10Y/1Y 国债、外管局美元兑人民币中间价、新浪外汇美元指数 DXY、新浪沪深 300/中证 500）、严格滞后对齐与原子 `upsert_parquet` | `schemas.py`, `config.py`, `akshare`（延迟导入） |
-| `src/alphaforge/data/macro_context.py` | 1) 季度宏观情境档案校验、时间锁加载与按回撤窗口检索；2) 48 品种内生宏观上下文计算 `build_endogenous_macro(market)`；3) Phase 3 统一带时间锁的数据上下文加载器 `load_phase3_context(root, as_of_date, ...)`（整合 `Market` + 42 品种 `spot_basis` + `macro_anchors` + `endogenous_macro` + `quarterly_macro`） | `schemas.py`, `config.py`, `evaluator/market.py`, `macro_loader.py` |
-| `data/macro_context/quarterly_macro.json` | 覆盖 `2015-Q1` 至 `2023-Q4`（36 季度）的结构化客观宏观与产业情境档案（每条带 `available_at` 时间锁） | 纯 JSON 数据文件 |
+| `src/alphaforge/data/macro_context.py` | 1) 季度宏观情境档案校验、时间锁加载与按回撤窗口检索；2) 按当时可用品种计算的内生宏观上下文计算 `build_endogenous_macro(market)`；3) Phase 3 统一带时间锁的数据上下文加载器 `load_phase3_context(root, as_of_date, ...)`（整合 `Market` + `spot_basis` + `project_basis` + `macro_anchors` + `endogenous_macro` + `quarterly_macro`） | `schemas.py`, `config.py`, `evaluator/market.py`, `macro_loader.py` |
+| `data/macro_context/quarterly_macro.json` | 覆盖 `2015-Q1` 至 `2026-Q3`（47 个已结束季度）的结构化客观宏观与产业情境档案（每条带 `available_at` 时间锁） | 纯 JSON 数据文件 |
 | `scripts/sync_macro.py` | 日频金融宏观锚同步 CLI（拉取并落盘 `data/processed/alt/macro_anchors.parquet`，打印覆盖率、缺失值与滞后对齐审计） | `macro_loader.py` |
 | `tests/test_phase3_macro.py` | 全量离线单元测试与防泄露回归测试（DXY 滞后、前缀截断逐比特不变性、季度时间锁、基差 18:00 截断、内生宏观前缀不变性、Mock 同步、真实 JSON 校验） | 测试全部上述模块 |
 
@@ -51,7 +51,7 @@
 
 ## 3. 内生宏观面板与 Phase 3 点对点数据上下文（`macro_context.py`）
 
-### 3.1 48 品种内生宏观面板（`build_endogenous_macro(market)`）
+### 3.1 按当时可用品种计算的内生宏观面板（`build_endogenous_macro(market)`）
 纯因果计算，仅消费 `market` 中截至当日的历史面板，严格满足前缀截断逐比特不变性：
 
 - **市场级时序面板**（`pd.DataFrame`，index=`trade_date`）：
@@ -96,18 +96,21 @@ class Phase3Context:
     as_of_date: pd.Timestamp
     market: Market
     spot_basis_rate: pd.DataFrame       # date x symbol (dom_basis_rate, available_at <= T 18:00)
+    project_basis_rate: pd.DataFrame    # date x symbol (project dominant basis, same lock)
     macro_anchors: pd.DataFrame         # date-indexed financial macro anchors (trade_date <= as_of_date)
     endogenous_market: pd.DataFrame     # date-indexed endogenous macro series
     endogenous_sector: dict[str, pd.DataFrame]  # date x symbol sector panels
     quarterly_macro: list[dict[str, Any]]       # available_at <= as_of_date
 ```
-`load_phase3_context(root=PROCESSED_DATA_DIR, as_of_date=None, macro_context_path=DEFAULT_QUARTERLY_MACRO_PATH, exclude_dce_2015=False)`：
-1. 确定截断上限 `cutoff = min(validation_end, pd.Timestamp(as_of_date))`（若未传 `as_of_date` 则用研究库末日）。
-2. 读取 `signal_bars`, `real_returns`, `alt/term_structure`, `alt/warehouse_receipts`, `trading_costs`（及可选 `gap_execution`）时，在 Parquet `filters` 层即硬截断 `trade_date <= cutoff` 再送入 `prepare(...)`，保证前缀截断绝对零未来泄露。
-3. 读取 `alt/spot_basis.parquet`（若存在），过滤 `trade_date <= cutoff` 且 `available_at <= trade_date + 18:00:00`，按 `market.close` 对齐生成 `spot_basis_rate`（`dom_basis_rate`）。
+`load_phase3_context(root=None, as_of_date=None, macro_context_path=DEFAULT_QUARTERLY_MACRO_PATH, exclude_dce_2015=False)`：
+1. 显式指定 `as_of_date` 时按该时点读取滚动库，省略时沿用 Phase 2 基线。日期表示当天结束，带时间的字符串按上海时间截断。日线、期限结构和晚间数据分别从 15:15、15:30 和 18:00 开始可见。详见[滚动数据说明](ROLLING_DATA.md)。
+2. 读取 `signal_bars`, `real_returns`, `alt/term_structure`, `alt/warehouse_receipts`, `trading_costs`（及可选 `gap_execution`）时，在 Parquet `filters` 层即硬截断 `trade_date <= cutoff` 再送入 `prepare(...)`，收盘前排除当日日线，其他数据还要通过发布时间检查。
+3. 读取 `alt/spot_basis.parquet` 与 `alt/project_basis.parquet`（若存在），过滤 `trade_date <= cutoff` 且 `available_at` 不晚于该交易日 18 时，日内时点还要求 `available_at <= cutoff`，按 `market.close` 对齐生成 `spot_basis_rate` 与 `project_basis_rate`。基差率按期货价 / 现货价 - 1 计算，`project_basis` 的期货价取 `real_returns` 的未复权主力收盘价。
 4. 读取 `alt/macro_anchors.parquet`（若存在），过滤 `trade_date <= cutoff` 且 `available_at <= trade_date + 18:00:00`，校验所有非空 `dxy_source_date < trade_date`，按 `market.close.index` 对齐。
 5. 基于截断后的 `market` 调用 `build_endogenous_macro(market)`。
 6. 调用 `load_quarterly_macro(as_of_date=cutoff, path=macro_context_path)`。
+
+基差的采集、候选来源与发布流程见[滚动数据说明](ROLLING_DATA.md)。`spot_basis` 的 2024 年页面只经 Chrome CDP 采集，缺失日保留为空，`cs` 的补充基准价只进入 `project_basis`，两个基差面板使用同一 18 时时间锁。
 
 ---
 
@@ -115,6 +118,6 @@ class Phase3Context:
 
 1. **DXY 滞后防时差泄露测试**：构造 5 天国内交易日与美盘 DXY，验证 `T` 日的 `dxy_lag1` 严格取自 `< T` 的最近 DXY 收盘价且 `dxy_source_date < trade_date`，修改 `T` 日 DXY 收盘价不影响 `T` 日 `dxy_lag1`。
 2. **MacroAnchorLoader Mock 测试与幂等性**：注入 Mock `ak_module` 与 `dxy_fetcher`，验证外管局 ÷100 换算、中债 `cn_10y_1y_spread` 计算、最多 3 日向前填充（绝不向后填充）、重复 `sync()` 主键幂等去重。
-3. **季度宏观情境时间锁测试**：验证真实 `data/macro_context/quarterly_macro.json` 通过全部 Schema 校验（覆盖 `2015-Q1 ~ 2023-Q4` 共 36 季度）；`as_of_date="2021-12-31"` 严格返回 28 季度（含 `2021-Q4`，不含任何 `2022+`）；`as_of_date="2021-12-30"` 不含 `2021-Q4`；`retrieve_macro_for_windows([("2018-07-01", "2019-03-31")], as_of_date="2021-12-31")` 精确命中 `2018-Q3 ~ 2019-Q1` 及最新季且绝不越界。
+3. **季度宏观情境时间锁测试**：验证真实 `data/macro_context/quarterly_macro.json` 通过全部 Schema 校验（覆盖 `2015-Q1 ~ 2026-Q3` 共 47 季度）；`as_of_date="2021-12-31"` 严格返回 28 季度（含 `2021-Q4`，不含任何 `2022+`）；`as_of_date="2021-12-30"` 不含 `2021-Q4`；`retrieve_macro_for_windows([("2018-07-01", "2019-03-31")], as_of_date="2021-12-31")` 精确命中 `2018-Q3 ~ 2019-Q1` 及最新季且绝不越界。
 4. **内生宏观前缀截断逐比特不变性测试**：在合成市场中间日 `T` 截断输入 vs 全量计算后取 `[:T]`，断言 `endogenous_market` 和全部 `endogenous_sector` 面板 `assert_frame_equal(..., check_exact=True)` 逐比特一致！
 5. **Phase3Context 完整防泄露与 `spot_basis` 18:00 截断测试**：验证 `available_at > trade_date + 18:00` 的晚到基差和宏观锚被屏蔽为 `NaN`；验证在临时研究库写入 `as_of_date` 之后的未来数据与修改后重跑 `load_phase3_context(tmp_path, as_of_date=T)`，返回的所有面板和季度宏观记录逐比特不变。

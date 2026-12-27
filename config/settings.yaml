@@ -8,20 +8,20 @@ project:
   market: CN_COMMODITY_FUTURES
   timezone: Asia/Shanghai
 
-# 严格三段式样本切分（严防过拟合与数据窥探）
+# 仅用于复现 Phase 2 冻结基准。Phase 3 显式指定决策时间，按季度滚动。
 splits:
   train:
     start: "2015-01-01"
     end: "2021-12-31"
-    purpose: "AI 因子挖掘工厂自由探索、生成与迭代"
+    purpose: "Phase 2 人工基准历史训练段"
   validation:
     start: "2022-01-01"
     end: "2023-12-31"
-    purpose: "多因子正交筛选、加权与组合风控校准"
+    purpose: "Phase 2 人工基准历史验证段"
   oos_vault:
     start: "2024-01-01"
     end: "2026-12-31"
-    purpose: "封存样本外盲测集：全系统定型后仅允许最终验收"
+    purpose: "Phase 2 读取禁区，仅约束旧版基准"
 
 # 数据层与双轨复权规范
 data:

@@ -1,0 +1,18 @@
+{
+  "quarter": "2026-Q4",
+  "start_date": "2026-10-01",
+  "end_date": "2026-12-31",
+  "status": "partial",
+  "as_of_date": "2026-12-27",
+  "monetary_credit": "12月21日1年期LPR为3.0%，5年期以上LPR为3.5%。12月25日，中债1年期和10年期国债收益率分别为1.05%和1.55%。",
+  "real_estate_infra": "国家统计局12月15日公布，1至11月全国房地产开发投资60761亿元，同比下降22.1%。",
+  "global_usd_rates": "美东时间12月9日，美联储将联邦基金利率目标区间上调25个基点至4.00%至4.25%。",
+  "commodity_supply_shocks": "国家统计局12月15日公布，11月规上工业原煤产量4.0亿吨，同比下降7.7%。",
+  "market_regime": "本季截至12月25日，研究池中有61个品种具备至少40个交易日的收益记录，其中14个品种的季内累计毛收益为正。",
+  "sources": [
+    "https://www.chinamoney.com.cn/chinese/rdgz/20261221/3469364.html",
+    "https://www.stats.gov.cn/sj/zxfb/202612/t20261215_1966081.html",
+    "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm",
+    "https://www.stats.gov.cn/sj/zxfb/202612/t20261215_1966079.html"
+  ]
+}
