@@ -44,3 +44,16 @@ Copy-Item -LiteralPath 'data/processed/rolling/alt/project_basis.parquet','data/
 - 发布器会同时检查生意社和补充候选。若本轮仅补 spot8，正式 `spot_basis` 应不变，`project_basis` 应只增加核准的新键，旧行按键逐字段比对。仓单与 Phase 2 冻结数据不在本轮写入范围。
 - 检查 `reports/rolling_audit.json` 以及前后两次 `summary.csv` 和 `gaps.csv`。查看首末日期、连续段和样本数，不以“有过一条报价”代表区间连续。
 - 相同输入重放应新增零行。若时点、旧行或数据来源出现回退，停止下游使用，保留备份、差异和冲突明细，避免无条件覆盖后续工作。
+
+## 4. 专项准入的官方日期序列（可选）
+
+若公开官方 API 仅返回交易日与现货价（无逐行 `HH:MM:SS`），默认仍只停留在候选与重叠期审计，不写 `quotes.csv`。仅当重叠期价差、涨跌方向已核验且用户明确审批准入后，才执行显式构建并并入 `project_basis`（以 `ths_spotmap` 为例）：
+
+```powershell
+& $py -B scripts/spot8_ths_spotmap.py --build-approved-basis --approve-symbols b,PK,ao,nr --supersede-spot8-symbols PK,ao,nr
+& $py -B scripts/publish_rolling_alt.py --basis --dry-run
+& $py -B scripts/publish_rolling_alt.py --basis
+```
+
+- `b` 等与既有 `spot8` 同口径的品种走增量合并（合并容差内保留既有记录）；`PK,ao,nr` 等需用单一连续基准消除多源切换跳变的品种通过 `--supersede-spot8-symbols`（或读取同目录 `approved_audit.json`）在 `project_basis` 中受控替代 `spot8_*` 行。
+- 发布器强制校验 `ths_spotmap_` 来源前缀、`approved_audit.json` 的行数/SHA-256 绑定以及被替代 `spot8_` 日期 100% 均有替代行，拒绝替代任何非 `spot8_` 主源（`spot_basis`、`100ppi`、`extra_spot`）。`data/raw/rolling/spot8/verified/accepted_rows.csv` 原样保留；无新增 100ppi 行时 `spot_basis.parquet` 行数与数值保持不变。二次 `--dry-run` 须确认最终行数零新增且 `dropped_existing_spot8_rows == 0`（因 `verified` 候选保留未删，`dropped_incoming_spot8_rows` 仍为被跳过的既有 `spot8` 候选行数）。

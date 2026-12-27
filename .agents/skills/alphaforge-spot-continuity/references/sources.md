@@ -20,13 +20,14 @@
 | 任务 | 缓存重算 | 扩充来源 |
 |---|---|---|
 | 栖霞历史 | `spot8_ap_history.py --parse-only` | 去掉只解析选项，用 `--ap-min-date` 和 `--ap-max-pages` 控制历史深度。早于目标窗口后停止 |
-| 日照港、河北灰枣 | `spot8_pulse.py` | 在 `config/spot8_seeds/pulse_b.txt`、`pulse_cj.txt` 追加核对过的公开文章，执行 `--fetch` |
-| 全国一级油料米 | `spot8_peanut.py --no-write` | 先核对原文中的“期货交割标准”，向 `config/spot8_seeds/peanut.txt` 追加公开链接，用 `--fetch` 补缺页。相同文号的不同转载域名只计一次 |
-| 青岛泰标胶 | `spot8_rubber.py --offline` | 检索“山东青岛市场20号胶天然橡胶价格行情”，向 `rubber.txt` 末尾追加，核对 URL 与证据文件一致 |
-| 早期公报与氧化铝 | `spot8_metals.py --offline` | 输出含两个品种，避免单品种重算覆盖另一品种。SMM 新检索可用 `spot8_ox.py` 单独筛选 |
+| 日照港、河北灰枣 | `spot8_pulse.py`、`spot8_b_port.py`、`spot8_cj_hist.py` | 豆二可用 `spot8_b_port.py --fetch` 同步兼容桌面 `/YYYYMMDD/c*.shtml` 与历史 `/m*_futures/`（2024–2025 旧页常仅保留后者），种子放 `config/spot8_seeds/b_port.txt`；红枣可用 `spot8_cj_hist.py --fetch` 解析新浪与同花顺双源华泰日报，取发布/修改时间较晚者，种子放 `cj_hist.txt` |
+| 全国一级油料米 | `spot8_peanut.py --no-write`、`spot8_pk_spot.py` | 先核对原文中的“期货交割标准”，向 `peanut.txt` / `pk_yinhe.txt` 追加公开链接并 `--fetch` 补缺页（相同文号只计一次）。同花顺 `各地区花生现货价格汇总`（临沂含油≥45%）由 `spot8_pk_spot.py` 单列至 `series_10jqka_linyi45.csv` 与 `overlap_audit.json`，不混入 `quotes.csv` |
+| 青岛泰标胶 | `spot8_rubber.py --offline`、`spot8_nr_hist.py` | 优先用 `spot8_nr_hist.py --scan-list --fetch` 直扫我的钢铁网公开分页 `nenghua.mysteel.com/list/article/pa8519a06020105aaaaa{1..10}.html`（无需搜索引擎，种子写入 `nr_hist.txt`）；近约 90 天登录截断页自动归入 `references.csv`，列表受限时立即停止续抓 |
+| 早期公报与氧化铝 | `spot8_metals.py --offline`、`spot8_ao_smm.py` | `spot8_metals.py` 含两个品种，避免单品种覆盖。SMM 补采优先用 `spot8_ao_smm.py --fetch` 拉取完整详情页 `news.smm.cn/live/detail/{nid}`（避免搜索摘要截断丢失 `SMM山西氧化铝指数`），兼容同句已明示 `元/吨` 时的 `/吨` 简写，自动将 2026 年 2–4 月跨年误标 `2025年` 归入 `references.csv`（`explicit_year_mismatch`） |
+| 同花顺官方现货地图 | `spot8_ths_spotmap.py` | `--fetch` 拉取免登录接口 `fupage.10jqka.com.cn/futgwapi/api/market/spot_map/v1/get_city_spot`（覆盖 `PK` 临沂、`b` 日照港、`ao` 山西、`nr` 泰国、`lu` 舟山 2021–2026 日度序列）并生成 `overlap_audit.json`。默认模式仅输出 `references.csv` 与 `candidate_series.csv`，严禁伪造时刻入 `quotes.csv`；获明确专项审批后，可加 `--build-approved-basis --approve-symbols b,PK,ao,nr --supersede-spot8-symbols PK,ao,nr` 离线生成 `approved_project_basis.parquet` 与 `approved_audit.json`（18 时锁，`ths_spotmap_<symbol>_<location>`） |
 | 早报、综合表与能源 | `spot8_farms.py`、`spot8_screened.py`、`spot8_bonded.py --parse-only` | 先核对各自的 HTML、图片与发布时间，再决定准入。只在确需重建对应来源时执行 |
 
-公开网页按月分段检索，文章链接或文号去重，串行限速并复用本地证据。优先能核实价格列与发布时间的原始公告。搜索摘要只用来定位文章。遇到验证码、明确拒绝访问、会员截断立即停止该来源，改查可公开验证的独立来源。生意社 100ppi 采用项目的本机 Chrome/CDP 流程。不同目录的 `quotes.csv` 都是候选，不能直接拼接或把所有来源自动批准。
+公开网页优先复用站点自有分页列表或公开接口；必须走搜索引擎时按月分段检索、文章链接或文号去重、串行限速并复用本地证据。优先能核实价格列与发布时间的原始公告，且同时存在发布与更新/修改元数据时须取较晚者校验 `<= 18:00:00`。搜索摘要只用来定位文章。遇到验证码、明确拒绝访问、会员截断立即停止该来源（如 `cnpeanut.com` 正文需会员、`99qh.com` `spot/trend` 返回 `401`、`so.com` 高频触发验证均应直接停用），改查可公开验证的独立来源。生意社 100ppi 采用项目的本机 Chrome/CDP 流程。不同目录的 `quotes.csv` 都是候选，不能直接拼接或把所有来源自动批准。
 
 ## 新工作区没有缓存时
 

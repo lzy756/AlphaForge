@@ -1161,3 +1161,602 @@ def test_publish_dry_run_rejects_malformed_extra_project_basis(
     assert receipts_path.read_bytes() == receipts_before
     assert not (env["root"] / "alt" / "project_basis.parquet").exists()
     assert not env["reports"].exists()
+
+
+_SUPERSEDE_DOMINANT = {
+    "PK": "CZCE.PK405",
+    "ao": "SHFE.ao2405",
+    "nr": "INE.nr2405",
+    "b": "DCE.b2405",
+}
+_SUPERSEDE_CLOSES = {
+    "PK": [8900.0, 8920.0, 8940.0, 8960.0],
+    "ao": [3200.0, 3220.0, 3240.0, 3260.0],
+    "nr": [12000.0, 12050.0, 12100.0, 12150.0],
+    "b": [3800.0, 3820.0, 3840.0, 3860.0],
+}
+_SUPERSEDE_SPOTS = {
+    "PK": [8960.0, 8980.0, 9000.0, 9020.0],
+    "ao": [3260.0, 3280.0, 3300.0, 3320.0],
+    "nr": [12100.0, 12150.0, 12200.0, 12250.0],
+    "b": [3860.0, 3880.0, 3900.0, 3920.0],
+}
+
+
+def _append_supersede_truth(
+    env: dict, symbols: tuple[str, ...] = ("PK", "ao", "nr", "b")
+) -> None:
+    truth_path = env["root"] / "real_returns.parquet"
+    truth = pd.read_parquet(truth_path)
+    rows = []
+    for symbol in symbols:
+        for pos, day in enumerate(DATES):
+            rows.append(
+                {
+                    "trade_date": day,
+                    "symbol": symbol,
+                    "dominant_contract": _SUPERSEDE_DOMINANT[symbol],
+                    "close_raw": _SUPERSEDE_CLOSES[symbol][pos],
+                    "return_status": "ok",
+                }
+            )
+    extra = pd.DataFrame(rows)
+    extra["trade_date"] = extra["trade_date"].astype("datetime64[ns]")
+    for column in ("symbol", "dominant_contract", "return_status"):
+        extra[column] = extra[column].astype("string")
+    _write_parquet(pd.concat([truth, extra], ignore_index=True), truth_path)
+
+
+def _sup_basis_row(
+    symbol: str,
+    pos: int,
+    *,
+    source: str,
+    spot_price: float | None = None,
+    raw_symbol: str | None = None,
+    dom_contract: str | None = None,
+) -> dict:
+    return _basis_row(
+        DATES[pos],
+        symbol,
+        spot_price=_SUPERSEDE_SPOTS[symbol][pos] if spot_price is None else spot_price,
+        near_contract=None,
+        near_price=None,
+        dom_contract=_SUPERSEDE_DOMINANT[symbol] if dom_contract is None else dom_contract,
+        dom_price=_SUPERSEDE_CLOSES[symbol][pos],
+        source=source,
+        raw_symbol=raw_symbol or symbol,
+    )
+
+
+def _write_basis(env: dict, path: Path, rows: list[dict]) -> Path:
+    _write_parquet(_basis_frame(rows), path)
+    return path
+
+
+def _write_ths_spotmap(
+    env: dict, rows: list[dict], audit: dict | None = None
+) -> Path:
+    path = (
+        env["raw_root"]
+        / "spot8"
+        / "ths_spotmap"
+        / "approved_project_basis.parquet"
+    )
+    _write_basis(env, path, rows)
+    if audit is not None:
+        (path.parent / "approved_audit.json").write_text(
+            json.dumps(audit, ensure_ascii=False), encoding="utf-8"
+        )
+    return path
+
+
+def _build_supersede_env(tmp_path: Path) -> dict:
+    env = _build_publication_env(tmp_path)
+    _append_supersede_truth(env)
+    return env
+
+
+def test_publish_additive_ths_spotmap_merge_for_b_exact_match(tmp_path) -> None:
+    env = _build_supersede_env(tmp_path)
+    _write_basis(
+        env,
+        env["raw_root"] / "spot8" / "verified" / "project_basis.parquet",
+        [
+            _sup_basis_row("b", 1, source="spot8_b_verified", raw_symbol="豆二"),
+            _sup_basis_row("b", 2, source="spot8_b_verified", raw_symbol="豆二"),
+        ],
+    )
+    _write_ths_spotmap(
+        env,
+        [
+            _sup_basis_row("b", 0, source="ths_spotmap_b", raw_symbol="进口大豆"),
+            # Exact numeric overlap with spot8 keeps the primary spot8 row.
+            _sup_basis_row("b", 1, source="ths_spotmap_b", raw_symbol="进口大豆"),
+        ],
+    )
+
+    summary = publication.publish(
+        env["root"], env["raw_root"], env["reports"], log=lambda _: None
+    )
+
+    assert summary["published"] is True
+    assert "superseded_spot8" not in summary
+    project = pd.read_parquet(env["root"] / "alt" / "project_basis.parquet")
+    assert not project.duplicated(["trade_date", "symbol"]).any()
+    assert len(project) == 6
+    b_rows = project.loc[project["symbol"].eq("b")].set_index("trade_date")
+    assert set(b_rows.index) == set(DATES[:3])
+    assert b_rows.loc[DATES[0], "source"] == "ths_spotmap_b"
+    assert b_rows.loc[DATES[1], "source"] == "spot8_b_verified"
+    assert b_rows.loc[DATES[2], "source"] == "spot8_b_verified"
+    assert b_rows.loc[DATES[0], "spot_price"] == pytest.approx(
+        _SUPERSEDE_SPOTS["b"][0]
+    )
+    assert b_rows.loc[DATES[1], "spot_price"] == pytest.approx(
+        _SUPERSEDE_SPOTS["b"][1]
+    )
+
+
+def test_publish_additive_ths_spotmap_merge_for_b_conflict_fails(tmp_path) -> None:
+    env = _build_supersede_env(tmp_path)
+    _write_basis(
+        env,
+        env["raw_root"] / "spot8" / "verified" / "project_basis.parquet",
+        [_sup_basis_row("b", 1, source="spot8_b_verified", raw_symbol="豆二")],
+    )
+    _write_ths_spotmap(
+        env,
+        [
+            _sup_basis_row(
+                "b",
+                1,
+                source="ths_spotmap_b",
+                spot_price=_SUPERSEDE_SPOTS["b"][1] + 0.5,
+                raw_symbol="进口大豆",
+            )
+        ],
+    )
+    spot_path = env["root"] / "alt" / "spot_basis.parquet"
+    spot_before = spot_path.read_bytes()
+
+    with pytest.raises(ValueError, match="conflicting extra observation"):
+        publication.publish(
+            env["root"],
+            env["raw_root"],
+            env["reports"],
+            dry_run=True,
+            log=lambda _: None,
+        )
+
+    assert spot_path.read_bytes() == spot_before
+    assert not (env["root"] / "alt" / "project_basis.parquet").exists()
+    assert not env["reports"].exists()
+
+
+def test_publish_supersedes_spot8_rows_for_pk_ao_nr_preserving_others(tmp_path) -> None:
+    env = _build_supersede_env(tmp_path)
+    _write_basis(
+        env,
+        env["root"] / "alt" / "project_basis.parquet",
+        [
+            _sup_basis_row("PK", 0, source="spot8_PK_legacy"),
+            _sup_basis_row("ao", 0, source="spot8_ao_legacy"),
+            _sup_basis_row("nr", 0, source="spot8_nr_legacy"),
+            _sup_basis_row("b", 0, source="spot8_b_legacy"),
+        ],
+    )
+    _write_basis(
+        env,
+        env["raw_root"] / "spot8" / "verified" / "project_basis.parquet",
+        [
+            _sup_basis_row("PK", 0, source="spot8_PK_verified"),
+            _sup_basis_row("PK", 1, source="spot8_PK_verified"),
+            _sup_basis_row("ao", 0, source="spot8_ao_verified"),
+            _sup_basis_row("ao", 1, source="spot8_ao_verified"),
+            _sup_basis_row("nr", 0, source="spot8_nr_verified"),
+            _sup_basis_row("nr", 1, source="spot8_nr_verified"),
+            _sup_basis_row("b", 1, source="spot8_b_verified"),
+            _sup_basis_row("b", 2, source="spot8_b_verified"),
+        ],
+    )
+    _write_ths_spotmap(
+        env,
+        [
+            _sup_basis_row(symbol, pos, source=f"ths_spotmap_{symbol}")
+            for symbol in ("PK", "ao", "nr")
+            for pos in (0, 1, 2)
+        ],
+        audit={"supersede_spot8_symbols": ["PK", "ao", "nr"]},
+    )
+
+    summary = publication.publish(
+        env["root"], env["raw_root"], env["reports"], log=lambda _: None
+    )
+
+    assert summary["published"] is True
+    assert summary["superseded_spot8"] == {
+        "symbols": ["PK", "ao", "nr"],
+        "dropped_existing_spot8_rows": 3,
+        "dropped_incoming_spot8_rows": 6,
+    }
+    project = pd.read_parquet(env["root"] / "alt" / "project_basis.parquet")
+    assert not project.duplicated(["trade_date", "symbol"]).any()
+    assert len(project) == 15
+    for symbol in ("PK", "ao", "nr"):
+        rows = project.loc[project["symbol"].eq(symbol)]
+        assert set(rows["trade_date"]) == set(DATES[:3])
+        assert set(rows["source"]) == {f"ths_spotmap_{symbol}"}
+        assert not rows["source"].str.startswith("spot8_").any()
+    b_rows = project.loc[project["symbol"].eq("b")].set_index("trade_date")
+    assert set(b_rows.index) == set(DATES[:3])
+    assert b_rows.loc[DATES[0], "source"] == "spot8_b_legacy"
+    assert b_rows.loc[DATES[1], "source"] == "spot8_b_verified"
+    assert b_rows.loc[DATES[2], "source"] == "spot8_b_verified"
+    remaining = project.loc[project["symbol"].isin(["rb", "m", "CF"])]
+    assert len(remaining) == 3
+    assert set(remaining["symbol"]) == {"rb", "m", "CF"}
+
+
+def test_publish_refuses_to_supersede_non_spot8_primary_source(tmp_path) -> None:
+    env = _build_supersede_env(tmp_path)
+    _write_basis(
+        env,
+        env["root"] / "alt" / "project_basis.parquet",
+        [
+            _sup_basis_row(
+                "PK",
+                0,
+                source="100ppi_sf_day+rolling_real_returns_close_raw",
+            )
+        ],
+    )
+    _write_ths_spotmap(
+        env,
+        [_sup_basis_row("PK", 0, source="ths_spotmap_PK")],
+    )
+    project_path = env["root"] / "alt" / "project_basis.parquet"
+    spot_path = env["root"] / "alt" / "spot_basis.parquet"
+    receipts_path = env["root"] / "alt" / "warehouse_receipts.parquet"
+    project_before = project_path.read_bytes()
+    spot_before = spot_path.read_bytes()
+    receipts_before = receipts_path.read_bytes()
+
+    with pytest.raises(ValueError, match="refusing to supersede non-spot8 primary data"):
+        publication.publish(
+            env["root"],
+            env["raw_root"],
+            env["reports"],
+            supersede_spot8_symbols=["PK"],
+            log=lambda _: None,
+        )
+
+    assert project_path.read_bytes() == project_before
+    assert spot_path.read_bytes() == spot_before
+    assert receipts_path.read_bytes() == receipts_before
+    assert not env["reports"].exists()
+
+
+def test_publish_supersede_is_idempotent_on_repeat(tmp_path) -> None:
+    env = _build_supersede_env(tmp_path)
+    _write_basis(
+        env,
+        env["root"] / "alt" / "project_basis.parquet",
+        [
+            _sup_basis_row("PK", 0, source="spot8_PK_legacy"),
+            _sup_basis_row("ao", 0, source="spot8_ao_legacy"),
+        ],
+    )
+    _write_basis(
+        env,
+        env["raw_root"] / "spot8" / "verified" / "project_basis.parquet",
+        [
+            _sup_basis_row("PK", 0, source="spot8_PK_verified"),
+            _sup_basis_row("PK", 1, source="spot8_PK_verified"),
+            _sup_basis_row("ao", 0, source="spot8_ao_verified"),
+            _sup_basis_row("ao", 1, source="spot8_ao_verified"),
+        ],
+    )
+    _write_ths_spotmap(
+        env,
+        [
+            _sup_basis_row(symbol, pos, source=f"ths_spotmap_{symbol}")
+            for symbol in ("PK", "ao")
+            for pos in (0, 1, 2)
+        ],
+        audit={"supersede_spot8_symbols": ["PK", "ao"]},
+    )
+
+    first_summary = publication.publish(
+        env["root"], env["raw_root"], env["reports"], log=lambda _: None
+    )
+    project_path = env["root"] / "alt" / "project_basis.parquet"
+    first = pd.read_parquet(project_path)
+    assert first_summary["published"] is True
+    assert first_summary["superseded_spot8"] == {
+        "symbols": ["PK", "ao"],
+        "dropped_existing_spot8_rows": 2,
+        "dropped_incoming_spot8_rows": 4,
+    }
+    assert len(first) == 9
+
+    second_summary = publication.publish(
+        env["root"], env["raw_root"], env["reports"], log=lambda _: None
+    )
+    second = pd.read_parquet(project_path)
+    assert second_summary["published"] is True
+    assert second_summary["superseded_spot8"] == {
+        "symbols": ["PK", "ao"],
+        "dropped_existing_spot8_rows": 0,
+        "dropped_incoming_spot8_rows": 4,
+    }
+    assert len(second) == len(first) == 9
+    assert second.equals(first)
+    for symbol in ("PK", "ao"):
+        rows = second.loc[second["symbol"].eq(symbol)]
+        assert len(rows) == 3
+        assert set(rows["source"]) == {f"ths_spotmap_{symbol}"}
+    assert (env["reports"] / publication.COVERAGE_JSON_NAME).is_file()
+
+
+def test_publish_supersede_leaves_spot_basis_and_warehouse_receipts_untouched(
+    tmp_path,
+) -> None:
+    env = _build_supersede_env(tmp_path)
+    (env["raw_root"] / "basis_built" / "spot_basis.parquet").unlink()
+    for folder in ("dce_official", "receipts_extra"):
+        candidate = env["raw_root"] / folder / "warehouse_receipts.parquet"
+        if candidate.exists():
+            candidate.unlink()
+    _write_ths_spotmap(
+        env,
+        [
+            _sup_basis_row("PK", 0, source="ths_spotmap_PK"),
+            _sup_basis_row("PK", 1, source="ths_spotmap_PK"),
+        ],
+        audit={"supersede_spot8_symbols": ["PK"]},
+    )
+    spot_path = env["root"] / "alt" / "spot_basis.parquet"
+    receipts_path = env["root"] / "alt" / "warehouse_receipts.parquet"
+    spot_before = spot_path.read_bytes()
+    receipts_before = receipts_path.read_bytes()
+
+    summary = publication.publish(
+        env["root"], env["raw_root"], env["reports"], log=lambda _: None
+    )
+
+    assert [item["table"] for item in summary["planned"]] == ["project_basis"]
+    assert summary["superseded_spot8"] == {
+        "symbols": ["PK"],
+        "dropped_existing_spot8_rows": 0,
+        "dropped_incoming_spot8_rows": 0,
+    }
+    assert spot_path.read_bytes() == spot_before
+    assert receipts_path.read_bytes() == receipts_before
+    project = pd.read_parquet(env["root"] / "alt" / "project_basis.parquet")
+    assert set(project.loc[project["symbol"].eq("PK"), "source"]) == {"ths_spotmap_PK"}
+
+
+@pytest.mark.parametrize(
+    ("symbol", "conflict_target", "match"),
+    [
+        ("rb", "none", "ineligible"),
+        ("CJ", "none", "missing from ths_spotmap"),
+        ("PK", "spot_basis", "present in spot_basis"),
+        ("PK", "basis_built", "present in basis_built/project_basis"),
+        ("PK", "extra_spot", "present in extra_spot/project_basis"),
+    ],
+)
+def test_publish_validates_supersede_symbols(
+    tmp_path, symbol: str, conflict_target: str, match: str
+) -> None:
+    env = _build_supersede_env(tmp_path)
+    if symbol == "rb":
+        ths_rows = [
+            _basis_row(
+                DATES[0],
+                "rb",
+                spot_price=3490.0,
+                near_contract=None,
+                near_price=None,
+                dom_contract="SHFE.rb2405",
+                dom_price=3470.0,
+                source="ths_spotmap_rb",
+                raw_symbol="螺纹钢",
+            )
+        ]
+    else:
+        ths_rows = [_sup_basis_row("PK", 0, source="ths_spotmap_PK")]
+    _write_ths_spotmap(env, ths_rows)
+
+    if conflict_target == "spot_basis":
+        spot_path = env["root"] / "alt" / "spot_basis.parquet"
+        existing = pd.read_parquet(spot_path)
+        extra_spot = _basis_frame(
+            [
+                _basis_row(
+                    DATES[0],
+                    "PK",
+                    spot_price=_SUPERSEDE_SPOTS["PK"][0],
+                    near_contract=None,
+                    near_price=None,
+                    dom_contract="CZCE.PK405",
+                    dom_price=_SUPERSEDE_CLOSES["PK"][0],
+                    source="legacy_spot_pk",
+                    raw_symbol="花生",
+                )
+            ]
+        )
+        _write_parquet(pd.concat([existing, extra_spot], ignore_index=True), spot_path)
+    elif conflict_target == "basis_built":
+        project_candidate = env["raw_root"] / "basis_built" / "project_basis.parquet"
+        existing = pd.read_parquet(project_candidate)
+        extra_project = _basis_frame(
+            [_sup_basis_row("PK", 0, source="100ppi_sf_day+rolling_real_returns_close_raw")]
+        )
+        _write_parquet(pd.concat([existing, extra_project], ignore_index=True), project_candidate)
+    elif conflict_target == "extra_spot":
+        _write_basis(
+            env,
+            env["raw_root"] / "extra_spot" / "project_basis.parquet",
+            [_sup_basis_row("PK", 0, source="extra_spot_pk")],
+        )
+
+    with pytest.raises(ValueError, match=match):
+        publication.publish(
+            env["root"],
+            env["raw_root"],
+            env["reports"],
+            dry_run=True,
+            supersede_spot8_symbols=[symbol],
+            log=lambda _: None,
+        )
+
+    assert not env["reports"].exists()
+
+
+def test_main_accepts_supersede_spot8_symbols_cli_option(tmp_path, capsys) -> None:
+    env = _build_supersede_env(tmp_path)
+    _write_ths_spotmap(
+        env,
+        [_sup_basis_row("PK", 0, source="ths_spotmap_PK")],
+    )
+
+    code = publication.main(
+        [
+            "--basis",
+            "--dry-run",
+            "--root",
+            str(env["root"]),
+            "--raw-root",
+            str(env["raw_root"]),
+            "--reports-dir",
+            str(env["reports"]),
+            "--supersede-spot8-symbols",
+            "PK",
+        ]
+    )
+
+    assert code == 0
+    output = capsys.readouterr().out
+    summary = json.loads(output[output.index("{") :])
+    assert summary["dry_run"] is True
+    assert summary["superseded_spot8"] == {
+        "symbols": ["PK"],
+        "dropped_existing_spot8_rows": 0,
+        "dropped_incoming_spot8_rows": 0,
+    }
+
+
+def test_publish_supersede_refuses_uncovered_existing_or_incoming_spot8_dates(
+    tmp_path,
+) -> None:
+    env = _build_supersede_env(tmp_path)
+    _write_basis(
+        env,
+        env["root"] / "alt" / "project_basis.parquet",
+        [
+            _sup_basis_row("nr", 0, source="spot8_nr_legacy"),
+            _sup_basis_row("nr", 1, source="spot8_nr_legacy"),
+        ],
+    )
+    _write_ths_spotmap(
+        env,
+        [_sup_basis_row("nr", 0, source="ths_spotmap_nr_泰国")],
+        audit={"supersede_spot8_symbols": ["nr"]},
+    )
+    with pytest.raises(ValueError, match="without replacement"):
+        publication.publish(
+            env["root"], env["raw_root"], env["reports"], dry_run=True, log=lambda _: None
+        )
+
+    # Also verify incoming spot8 dates uncovered by ths_spotmap are rejected.
+    env2 = _build_supersede_env(tmp_path / "incoming_uncovered")
+    _write_basis(
+        env2,
+        env2["raw_root"] / "spot8" / "verified" / "project_basis.parquet",
+        [
+            _sup_basis_row("nr", 0, source="spot8_nr_verified"),
+            _sup_basis_row("nr", 2, source="spot8_nr_verified"),
+        ],
+    )
+    _write_ths_spotmap(
+        env2,
+        [_sup_basis_row("nr", 0, source="ths_spotmap_nr_泰国")],
+        audit={"supersede_spot8_symbols": ["nr"]},
+    )
+    with pytest.raises(ValueError, match="without replacement"):
+        publication.publish(
+            env2["root"], env2["raw_root"], env2["reports"], dry_run=True, log=lambda _: None
+        )
+
+
+def test_publish_validates_ths_spotmap_source_prefix_and_audit_binding(tmp_path) -> None:
+    env = _build_supersede_env(tmp_path)
+    _write_ths_spotmap(
+        env,
+        [_sup_basis_row("PK", 0, source="arbitrary_non_ths_source")],
+        audit={"supersede_spot8_symbols": ["PK"]},
+    )
+    with pytest.raises(ValueError, match="source must start with 'ths_spotmap_'"):
+        publication.publish(
+            env["root"], env["raw_root"], env["reports"], dry_run=True, log=lambda _: None
+        )
+
+    env2 = _build_supersede_env(tmp_path / "sha_mismatch")
+    _write_ths_spotmap(
+        env2,
+        [_sup_basis_row("PK", 0, source="ths_spotmap_PK_临沂")],
+        audit={
+            "verified_ok": True,
+            "rows": 1,
+            "parquet_sha256": "0" * 64,
+            "supersede_spot8_symbols": ["PK"],
+        },
+    )
+    with pytest.raises(ValueError, match="parquet_sha256 mismatch"):
+        publication.publish(
+            env2["root"], env2["raw_root"], env2["reports"], dry_run=True, log=lambda _: None
+        )
+
+    env3 = _build_supersede_env(tmp_path / "rows_mismatch")
+    _write_ths_spotmap(
+        env3,
+        [_sup_basis_row("PK", 0, source="ths_spotmap_PK_临沂")],
+        audit={
+            "verified_ok": True,
+            "rows": 99,
+            "supersede_spot8_symbols": ["PK"],
+        },
+    )
+    with pytest.raises(ValueError, match="audit rows"):
+        publication.publish(
+            env3["root"], env3["raw_root"], env3["reports"], dry_run=True, log=lambda _: None
+        )
+
+
+def test_publish_ths_spotmap_keeps_spot_basis_values_unchanged_with_basis_built_present(
+    tmp_path,
+) -> None:
+    env = _build_supersede_env(tmp_path)
+    # Baseline publish first so basis_built/spot_basis.parquet is already synced.
+    baseline = publication.publish(
+        env["root"], env["raw_root"], env["reports"], basis=True, receipts=False, log=lambda _: None
+    )
+    assert baseline["published"] is True
+    spot_path = env["root"] / "alt" / "spot_basis.parquet"
+    spot_before = pd.read_parquet(spot_path)
+
+    _write_ths_spotmap(
+        env,
+        [_sup_basis_row("PK", 0, source="ths_spotmap_PK_临沂")],
+        audit={"supersede_spot8_symbols": ["PK"]},
+    )
+    summary = publication.publish(
+        env["root"], env["raw_root"], env["reports"], basis=True, receipts=False, log=lambda _: None
+    )
+
+    assert summary["published"] is True
+    spot_after = pd.read_parquet(spot_path)
+    assert spot_after.equals(spot_before)
+    assert not spot_after["source"].str.startswith("ths_spotmap_").any()

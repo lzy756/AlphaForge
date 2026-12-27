@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import os
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
@@ -63,6 +64,9 @@ _COVERAGE_VALUE_COLUMNS = {
     "project_basis": ("dom_basis_rate", False),
     "warehouse_receipts": ("warehouse_receipt", True),
 }
+SPOT8_SOURCE_PREFIX = "spot8_"
+THS_SPOTMAP_SOURCE_PREFIX = "ths_spotmap_"
+_SUPERSEDE_ELIGIBLE_SYMBOLS = frozenset({"AP", "CJ", "PK", "ao", "b", "nr", "lu", "sc"})
 
 
 def _to_naive_series(values: pd.Series, label: str) -> pd.Series:
@@ -572,6 +576,194 @@ def _merge_project_basis_inputs(
     return enforce_schema(merged, SPOT_BASIS_SCHEMA)
 
 
+def _source_starts_with(frame: pd.DataFrame, prefix: str) -> pd.Series:
+    sources = frame["source"].astype("string").str.strip().fillna("")
+    return sources.str.startswith(prefix).fillna(False).astype(bool)
+
+
+def _resolve_supersede_symbols(
+    explicit: Sequence[str] | None,
+    audit_path: Path,
+) -> list[str]:
+    if explicit is not None:
+        raw: list[Any] = list(explicit)
+    elif audit_path.is_file():
+        try:
+            audit = json.loads(audit_path.read_text(encoding="utf-8-sig"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"{audit_path}: invalid approved audit JSON: {exc}") from exc
+        if not isinstance(audit, dict):
+            raise ValueError(f"{audit_path}: expected a JSON object")
+        value = audit.get("supersede_spot8_symbols")
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            raise ValueError(f"{audit_path}: supersede_spot8_symbols must be a list")
+        raw = value
+    else:
+        return []
+    symbols: list[str] = []
+    for item in raw:
+        if not isinstance(item, str) or not item.strip():
+            raise ValueError(f"invalid supersede_spot8_symbols entry {item!r}")
+        symbol = item.strip()
+        if symbol not in symbols:
+            symbols.append(symbol)
+    return symbols
+
+
+def _validate_supersede_symbols(
+    symbols: Sequence[str],
+    ths_spotmap: pd.DataFrame | None,
+    *,
+    spot_symbols: set[str],
+    project_symbols: set[str],
+    extra_symbols: set[str],
+) -> None:
+    if not symbols:
+        return
+    ineligible = [symbol for symbol in symbols if symbol not in _SUPERSEDE_ELIGIBLE_SYMBOLS]
+    if ineligible:
+        raise ValueError(
+            "project_basis.ths_spotmap: supersede_spot8_symbols contains ineligible "
+            f"symbols {ineligible}; allowed {sorted(_SUPERSEDE_ELIGIBLE_SYMBOLS)}"
+        )
+    if ths_spotmap is None or ths_spotmap.empty:
+        raise ValueError(
+            "project_basis.ths_spotmap: supersede_spot8_symbols requires a non-empty "
+            "approved_project_basis candidate"
+        )
+    ths_symbols = set(ths_spotmap["symbol"].astype(str))
+    missing = [symbol for symbol in symbols if symbol not in ths_symbols]
+    if missing:
+        raise ValueError(
+            "project_basis.ths_spotmap: supersede_spot8_symbols missing from ths_spotmap "
+            f"frame: {missing}"
+        )
+    for label, present in (
+        ("spot_basis (existing or planned)", spot_symbols),
+        ("basis_built/project_basis", project_symbols),
+        ("extra_spot/project_basis", extra_symbols),
+    ):
+        conflicts = [symbol for symbol in symbols if symbol in present]
+        if conflicts:
+            raise ValueError(
+                "project_basis.ths_spotmap: supersede_spot8_symbols already present in "
+                f"{label}: {conflicts}"
+            )
+
+
+def _validate_ths_spotmap_provenance(
+    ths_spotmap: pd.DataFrame,
+    parquet_path: Path,
+    audit_path: Path,
+) -> None:
+    bad_source = ~_source_starts_with(ths_spotmap, THS_SPOTMAP_SOURCE_PREFIX)
+    if bad_source.any():
+        bad = ths_spotmap.loc[bad_source].iloc[0]
+        raise ValueError(
+            "project_basis.ths_spotmap: source must start with "
+            f"{THS_SPOTMAP_SOURCE_PREFIX!r}; found {bad.source!r} "
+            f"for {bad.trade_date.date()} {bad.symbol}"
+        )
+    if not audit_path.is_file():
+        return
+    try:
+        audit = json.loads(audit_path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"{audit_path}: invalid approved audit JSON: {exc}") from exc
+    if not isinstance(audit, dict):
+        raise ValueError(f"{audit_path}: expected a JSON object")
+    if "verified_ok" in audit and audit["verified_ok"] is not True:
+        raise ValueError(f"{audit_path}: verified_ok must be true")
+    if "rows" in audit and int(audit["rows"]) != int(len(ths_spotmap)):
+        raise ValueError(
+            f"{audit_path}: audit rows ({audit['rows']}) does not match "
+            f"{parquet_path.name} ({len(ths_spotmap)})"
+        )
+    expected_sha = audit.get("parquet_sha256")
+    if expected_sha is not None:
+        actual_sha = hashlib.sha256(parquet_path.read_bytes()).hexdigest()
+        if str(expected_sha) != actual_sha:
+            raise ValueError(
+                f"{audit_path}: parquet_sha256 mismatch for {parquet_path.name}"
+            )
+
+
+def _drop_incoming_superseded_spot8_rows(
+    frame: pd.DataFrame | None,
+    supersede: set[str],
+    ths_keys: set[tuple[pd.Timestamp, str]],
+) -> tuple[pd.DataFrame | None, int]:
+    if frame is None or frame.empty or not supersede:
+        return frame, 0
+    is_symbol = frame["symbol"].astype(str).isin(supersede)
+    if not is_symbol.any():
+        return frame, 0
+    is_spot8 = _source_starts_with(frame, SPOT8_SOURCE_PREFIX)
+    drop = is_symbol & is_spot8
+    dropped = int(drop.sum())
+    if not dropped:
+        return frame, 0
+    dropped_rows = frame.loc[drop]
+    uncovered = sorted(
+        (pd.Timestamp(row.trade_date), str(row.symbol))
+        for row in dropped_rows[["trade_date", "symbol"]].itertuples(index=False)
+        if (pd.Timestamp(row.trade_date), str(row.symbol)) not in ths_keys
+    )
+    if uncovered:
+        sample = ", ".join(f"{day.strftime('%Y-%m-%d')} {sym}" for day, sym in uncovered[:5])
+        raise ValueError(
+            "project_basis.ths_spotmap: supersede would drop incoming spot8 dates "
+            f"without replacement ({len(uncovered)} uncovered, e.g. {sample})"
+        )
+    remaining = frame.loc[~drop].reset_index(drop=True)
+    if remaining.empty:
+        return None, dropped
+    return remaining, dropped
+
+
+def _drop_existing_superseded_spot8_rows(
+    existing: pd.DataFrame | None,
+    supersede: set[str],
+    ths_keys: set[tuple[pd.Timestamp, str]],
+) -> tuple[pd.DataFrame | None, int]:
+    if existing is None or existing.empty or not supersede:
+        return existing, 0
+    is_symbol = existing["symbol"].astype(str).isin(supersede)
+    if not is_symbol.any():
+        return existing, 0
+    is_spot8 = _source_starts_with(existing, SPOT8_SOURCE_PREFIX)
+    is_ths_spotmap = _source_starts_with(existing, THS_SPOTMAP_SOURCE_PREFIX)
+    offending = existing.loc[is_symbol & ~is_spot8 & ~is_ths_spotmap]
+    if not offending.empty:
+        bad = offending.iloc[0]
+        raise ValueError(
+            "project_basis: refusing to supersede non-spot8 primary data for "
+            f"{bad.trade_date.date()} {bad.symbol} from source {bad.source!r}"
+        )
+    drop = is_symbol & is_spot8
+    dropped = int(drop.sum())
+    if not dropped:
+        return existing, 0
+    dropped_rows = existing.loc[drop]
+    uncovered = sorted(
+        (pd.Timestamp(row.trade_date), str(row.symbol))
+        for row in dropped_rows[["trade_date", "symbol"]].itertuples(index=False)
+        if (pd.Timestamp(row.trade_date), str(row.symbol)) not in ths_keys
+    )
+    if uncovered:
+        sample = ", ".join(f"{day.strftime('%Y-%m-%d')} {sym}" for day, sym in uncovered[:5])
+        raise ValueError(
+            "project_basis.ths_spotmap: supersede would drop existing spot8 dates "
+            f"without replacement ({len(uncovered)} uncovered, e.g. {sample})"
+        )
+    remaining = existing.loc[~drop].reset_index(drop=True)
+    if remaining.empty:
+        return None, dropped
+    return remaining, dropped
+
+
 def _merge_receipts_tables(
     existing: pd.DataFrame | None,
     candidates: list[tuple[str, pd.DataFrame]],
@@ -926,6 +1118,7 @@ def publish(
     basis: bool = True,
     receipts: bool = True,
     dry_run: bool = False,
+    supersede_spot8_symbols: Sequence[str] | None = None,
     log: Any = print,
 ) -> dict[str, Any]:
     """Validate and atomically publish selected alternative-data candidates."""
@@ -938,6 +1131,7 @@ def publish(
 
     planned: list[tuple[Path, pd.DataFrame, Mapping[str, str], str]] = []
     skipped: list[str] = []
+    superseded_record: dict[str, Any] | None = None
 
     if basis:
         spot_candidate_path = raw_root / "basis_built" / "spot_basis.parquet"
@@ -977,6 +1171,9 @@ def publish(
         project_candidate_path = raw_root / "basis_built" / "project_basis.parquet"
         extra_candidate_path = raw_root / "extra_spot" / "project_basis.parquet"
         spot8_candidate_path = raw_root / "spot8" / "verified" / "project_basis.parquet"
+        ths_spotmap_candidate_path = (
+            raw_root / "spot8" / "ths_spotmap" / "approved_project_basis.parquet"
+        )
         project_inputs: dict[str, pd.DataFrame] = {}
         if project_candidate_path.is_file():
             incoming = _read_candidate(project_candidate_path, SPOT_BASIS_SCHEMA, "project_basis")
@@ -1030,11 +1227,70 @@ def publish(
                     research_symbols,
                 )
                 project_inputs["project_basis.spot8"] = spot8
+        audit_path = raw_root / "spot8" / "ths_spotmap" / "approved_audit.json"
+        if ths_spotmap_candidate_path.is_file():
+            ths_spotmap = _read_candidate(
+                ths_spotmap_candidate_path,
+                SPOT_BASIS_SCHEMA,
+                "project_basis.ths_spotmap",
+            )
+            if ths_spotmap.empty:
+                message = (
+                    f"SKIP project_basis.ths_spotmap: empty candidate "
+                    f"{ths_spotmap_candidate_path}"
+                )
+                skipped.append(message)
+                log(message)
+            else:
+                _validate_basis_frame(
+                    ths_spotmap,
+                    "project_basis",
+                    "project_basis.ths_spotmap",
+                    truth,
+                    specs,
+                    research_symbols,
+                )
+                _validate_ths_spotmap_provenance(
+                    ths_spotmap, ths_spotmap_candidate_path, audit_path
+                )
+                project_inputs["project_basis.ths_spotmap"] = ths_spotmap
+
+        supersede_symbols = _resolve_supersede_symbols(supersede_spot8_symbols, audit_path)
+        if supersede_symbols:
+            spot_symbols: set[str] = set()
+            for _, frame, _, label in planned:
+                if label == "spot_basis":
+                    spot_symbols.update(frame["symbol"].astype(str))
+            existing_spot_path = root / "alt" / "spot_basis.parquet"
+            if existing_spot_path.is_file():
+                existing_spot = _read_existing(
+                    existing_spot_path, SPOT_BASIS_SCHEMA, "spot_basis.existing"
+                )
+                if existing_spot is not None:
+                    spot_symbols.update(existing_spot["symbol"].astype(str))
+            project_symbols = (
+                set(project_inputs["project_basis"]["symbol"].astype(str))
+                if "project_basis" in project_inputs
+                else set()
+            )
+            extra_symbols = (
+                set(project_inputs["project_basis.extra"]["symbol"].astype(str))
+                if "project_basis.extra" in project_inputs
+                else set()
+            )
+            _validate_supersede_symbols(
+                supersede_symbols,
+                project_inputs.get("project_basis.ths_spotmap"),
+                spot_symbols=spot_symbols,
+                project_symbols=project_symbols,
+                extra_symbols=extra_symbols,
+            )
         if not project_inputs:
             if (
                 not project_candidate_path.is_file()
                 and not extra_candidate_path.is_file()
                 and not spot8_candidate_path.is_file()
+                and not ths_spotmap_candidate_path.is_file()
             ):
                 message = f"SKIP project_basis: missing candidate {project_candidate_path}"
                 skipped.append(message)
@@ -1043,6 +1299,21 @@ def publish(
             primary = project_inputs.get("project_basis")
             extra = project_inputs.get("project_basis.extra")
             spot8 = project_inputs.get("project_basis.spot8")
+            ths_spotmap = project_inputs.get("project_basis.ths_spotmap")
+            supersede_set = set(supersede_symbols)
+            ths_keys: set[tuple[pd.Timestamp, str]] = (
+                {
+                    (pd.Timestamp(row.trade_date), str(row.symbol))
+                    for row in ths_spotmap[["trade_date", "symbol"]].itertuples(index=False)
+                }
+                if ths_spotmap is not None and not ths_spotmap.empty
+                else set()
+            )
+            dropped_incoming_spot8_rows = 0
+            if spot8 is not None and supersede_set:
+                spot8, dropped_incoming_spot8_rows = _drop_incoming_superseded_spot8_rows(
+                    spot8, supersede_set, ths_keys
+                )
             if primary is not None and extra is not None:
                 incoming = _merge_project_basis_inputs(primary, extra, specs)
             elif primary is not None:
@@ -1054,6 +1325,11 @@ def publish(
                     incoming = _merge_project_basis_inputs(incoming, spot8, specs)
                 else:
                     incoming = spot8
+            if ths_spotmap is not None:
+                if incoming is not None:
+                    incoming = _merge_project_basis_inputs(incoming, ths_spotmap, specs)
+                else:
+                    incoming = ths_spotmap
             assert incoming is not None
             output_path = root / "alt" / "project_basis.parquet"
             existing = _read_existing(output_path, SPOT_BASIS_SCHEMA, "project_basis.existing")
@@ -1066,8 +1342,19 @@ def publish(
                     specs,
                     research_symbols,
                 )
+            dropped_existing_spot8_rows = 0
+            if existing is not None and not existing.empty and supersede_set:
+                existing, dropped_existing_spot8_rows = _drop_existing_superseded_spot8_rows(
+                    existing, supersede_set, ths_keys
+                )
             merged = _merge_basis_table(existing, incoming, "project_basis", specs)
             planned.append((output_path, merged, SPOT_BASIS_SCHEMA, "project_basis"))
+            if supersede_symbols:
+                superseded_record = {
+                    "symbols": sorted(supersede_symbols),
+                    "dropped_existing_spot8_rows": int(dropped_existing_spot8_rows),
+                    "dropped_incoming_spot8_rows": int(dropped_incoming_spot8_rows),
+                }
 
     if receipts:
         existing_receipts_path = root / "alt" / "warehouse_receipts.parquet"
@@ -1142,6 +1429,8 @@ def publish(
         "skipped": skipped,
         "published": False,
     }
+    if superseded_record is not None:
+        summary["superseded_spot8"] = superseded_record
     if not planned:
         log("NOTHING TO PUBLISH: no present candidate files")
         return summary
@@ -1188,10 +1477,27 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--raw-root", type=Path, default=DEFAULT_RAW_ROOT)
     parser.add_argument("--reports-dir", type=Path, default=DEFAULT_REPORTS_DIR)
+    parser.add_argument(
+        "--supersede-spot8-symbols",
+        default=None,
+        help=(
+            "Comma-separated symbols whose spot8 project-basis rows are superseded by "
+            "the approved ths_spotmap candidate (default: read approved_audit.json)."
+        ),
+    )
     args = parser.parse_args(argv)
     selected = args.basis or args.receipts
     do_basis = args.basis or not selected
     do_receipts = args.receipts or not selected
+    supersede_symbols = (
+        None
+        if args.supersede_spot8_symbols is None
+        else [
+            part.strip()
+            for part in args.supersede_spot8_symbols.split(",")
+            if part.strip()
+        ]
+    )
     try:
         summary = publish(
             args.root,
@@ -1200,6 +1506,7 @@ def main(argv: list[str] | None = None) -> int:
             basis=do_basis,
             receipts=do_receipts,
             dry_run=args.dry_run,
+            supersede_spot8_symbols=supersede_symbols,
         )
     except Exception as exc:  # noqa: BLE001 - report validation failures concisely
         print(f"ERROR: {exc}", file=sys.stderr)

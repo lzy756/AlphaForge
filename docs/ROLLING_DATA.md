@@ -31,7 +31,7 @@ research.project_basis_rate
 | 品种池 | [新增 13 个品种](UNIVERSE_EXPANSION.md)。研究池未覆盖全部挂牌合约。铅和锡从 2016 年起，豆一和豆二从 2019 年 11 月起且早期有缺口。上市日期只控制准入，实际回放还要检查数据是否有效 |
 | 日频宏观 | 国债收益率、美元兑人民币、滞后美元指数、沪深 300、中证 500 延至 2026-12-25 |
 | 手续费及保证金 | 使用 12 月 23 日的 [future-meta 快照](https://github.com/zynthium/future-meta/releases/download/data-20261223T105038Z-fb95d46016ac/latest.fmeta.zst)。12 月 24、25 日共 122 行沿用最近参数，标记为估算 |
-| 现货基差与项目主力基差 | 100ppi 日度页面扩展前覆盖 52 个品种，时间范围 2015-01-05 至 2026-12-25。扩展前发布后 `spot_basis` 120028 行、`project_basis` 117895 行，原始 42 品种 2015-2023 历史 75964 行逐行保留不变。2024 年起 723 个交易日页面中 2025-01-27 为显式无数据，2018-09-12 旧源同样无数据，两日不填充。`project_basis` 用同一现货价拼接本地 `real_returns` 的主力合约与未复权收盘价，并额外接入 `cs` 的补充基准价，`cs` 仅进入 `project_basis`。该补充序列仅确认 909 条观测（2022-08-17 至 2026-12-25，2024 年起 723 个交易日中 579 条），不填充。`spot8` 补充基准价按下方审批范围只并入 `project_basis`，扩展后的行数、品种、首末日期与缺口以 `data/raw/rolling/spot8/verified/accepted_rows.csv`、`data/processed/rolling/coverage.json`、`reports/rolling_alt_coverage.json` 和 `reports/rolling_alt_coverage_gaps.csv` 为准，不在本文写死。基差率统一按期货价 / 现货价 - 1 计算，`dom_basis` 为期货价减现货价。100ppi 页面展示的现期差为现货价减期货价，解析时用于校验单位换算并按项目口径翻转符号。所有基差记录 `available_at` 为交易日 18 时，不做前向填充 |
+| 现货基差与项目主力基差 | 100ppi 日度页面扩展前覆盖 52 个品种，时间范围 2015-01-05 至 2026-12-25。扩展前发布后 `spot_basis` 120028 行、`project_basis` 117895 行，原始 42 品种 2015-2023 历史 75964 行逐行保留不变。2024 年起 723 个交易日页面中 2025-01-27 为显式无数据，2018-09-12 旧源同样无数据，两日不填充。`project_basis` 用同一现货价拼接本地 `real_returns` 的主力合约与未复权收盘价，并额外接入 `cs` 的补充基准价，`cs` 仅进入 `project_basis`。该补充序列仅确认 909 条观测（2022-08-17 至 2026-12-25，2024 年起 723 个交易日中 579 条），不填充。`spot8` 与经专项审批的同花顺期货通官方现货地图（`ths_spotmap`）补充基准价按下方审批范围只并入 `project_basis`，扩展后的行数、品种、首末日期与缺口以 `data/raw/rolling/spot8/verified/accepted_rows.csv`、`data/raw/rolling/spot8/ths_spotmap/approved_audit.json`、`data/processed/rolling/coverage.json`、`reports/rolling_alt_coverage.json` 和 `reports/rolling_alt_coverage_gaps.csv` 为准，不在本文写死。基差率统一按期货价 / 现货价 - 1 计算，`dom_basis` 为期货价减现货价。100ppi 页面展示的现期差为现货价减期货价，解析时用于校验单位换算并按项目口径翻转符号。所有基差记录 `available_at` 为交易日 18 时，不做前向填充 |
 | 仓单、席位 | 仓单按实际来源区分。大商所使用官方 `dce_official_wbill`，覆盖数量随官方缓存刷新动态变化，以 `data/raw/rolling/dce_official/audit_report.json` 及发布后的覆盖报告为准。广期所使用官方 `gfex_official_wbill`，`scripts/cache_gfex_chrome.py` 通过本地 Chrome 采集官方数据，`scripts/supplement_rolling_receipts.py --parse-only` 只解析缓存，缓存齐全时不产生网络请求。上期所、能源中心、郑商所补录来自各自官方历史缓存，来源与单位见 `data/raw/rolling/receipts_extra/sources_and_units.csv`；上期所白银（`ag`）仓单原始单位为千克（kg），不是吨，未做换算。官网明确零值保留为 0，仅有预报或无披露的日期记为缺失，分类见 `data/raw/rolling/receipts_extra/absent_disclosures.csv`，不填零、不前向填充。席位仍仅郑商所 19 个品种 |
 
 季度库 `data/macro_context/quarterly_macro.json` 覆盖 2015-Q1 至 2026-Q3，共 47 季。2024 年起每季附原始公告链接，采用当季已发布的地产投资、原煤产量及美联储决定。国内利率取本地宏观表，有公告依据时附 LPR。市场广度按季内至少有 40 条有效毛收益的品种计算，逐日复利。未结束的季度单独记录于 `current_quarter.json`，不参与历史检索。季末需重新核验来源、重算全季指标后再归档。
@@ -66,7 +66,24 @@ python scripts/audit_rolling_lake.py
 python scripts/build_spot8_basis.py --approve agri:AP,metals:ao,metals:b,screened:CJ,screened:PK,screened:nr
 ```
 
-`build_spot8_basis.py` 输出 `data/raw/rolling/spot8/verified/project_basis.parquet`、`accepted_rows.csv`、`rejected_rows.csv` 与 `audit.json`，逐行保留审批范围、声明基准和拒绝原因。`accepted_rows.csv` 与发布后的覆盖报告是扩展后行数和日期的唯一动态口径。发布前先运行 `--basis --dry-run` 检查计划写入，发布后再运行 `scripts/audit_rolling_lake.py` 验收。
+`build_spot8_basis.py` 输出 `data/raw/rolling/spot8/verified/project_basis.parquet`、`accepted_rows.csv`、`rejected_rows.csv` 与 `audit.json`，逐行保留审批范围、声明基准和拒绝原因。`accepted_rows.csv`、`ths_spotmap/approved_audit.json` 与发布后的覆盖报告是扩展后行数和日期的唯一动态口径。发布前先运行 `--basis --dry-run` 检查计划写入，发布后再运行 `scripts/audit_rolling_lake.py` 验收。
+
+### 官方现货地图专项准入（ths_spotmap）
+
+对于仅提供日度日期与价格、不含逐行 `HH:MM:SS` 发布时刻的公开官方序列（同花顺期货通 `spot_map`），`scripts/spot8_ths_spotmap.py` 默认只输出 `references.csv`、`candidate_series.csv` 与 `overlap_audit.json`，不写 `quotes.csv` 也不伪造发布时刻。完成重叠期价格与涨跌方向审计并获明确审批后，才以显式 `--build-approved-basis` 离线构建 `data/raw/rolling/spot8/ths_spotmap/approved_project_basis.parquet` 与 `approved_audit.json`，统一锁定 `available_at` 为交易日 18 时，来源标记为 `ths_spotmap_<symbol>_<location>`：
+
+- `b`（日照港进口大豆分销价）：与既有 `spot8` 日照港逐页记录做增量合并（在合并容差内保留既有记录，31/31 重合日实测 0.00 差值）。
+- `PK`（山东临沂花生米含油≥45%）、`ao`（山西氧化铝）、`nr`（泰国 20# 标胶）：在 `project_basis` 中通过 `--supersede-spot8-symbols PK,ao,nr` 以单一连续基准受控替代零散 `spot8_*` 行，避免多源切换导致基差变化跳变；发布器校验每个被替代的既有/新增 `spot8_` 交易日均由 `ths_spotmap` 覆盖（绝不静默删失已有交易日），且 `spot8/verified/accepted_rows.csv` 原样保留作为独立逐页交叉校验锚点。
+- `lu`（舟山低硫燃料油）保留在候选与重叠审计文件中，不纳入 `project_basis`。
+- `scripts/publish_rolling_alt.py --basis` 校验 `ths_spotmap_` 来源前缀与 `approved_audit.json` 的行数及 SHA-256 绑定，拒绝替代任何非 `spot8_` 主源（`spot_basis`、`100ppi`、`extra_spot`），重复运行保持幂等；无新增 100ppi 行时 `spot_basis.parquet` 的行数与数值不变且绝不混入 `ths_spotmap_` 记录。
+- 风险说明：`ths_spotmap` 原始接口仅含交易日与价格，无法独立证明历史每条报价均在当日 18 时前首次发布或未事后修订；对盘前/收盘时刻极度敏感的研究可按 `source` 排除 `ths_spotmap_*` 或将其滞后 1 个交易日做敏感性复核。
+
+```powershell
+python scripts/spot8_ths_spotmap.py --build-approved-basis --approve-symbols b,PK,ao,nr --supersede-spot8-symbols PK,ao,nr
+python scripts/publish_rolling_alt.py --basis --dry-run
+python scripts/publish_rolling_alt.py --basis
+python scripts/audit_rolling_lake.py
+```
 
 ## 本地刷新与验收
 
